@@ -1,4 +1,4 @@
-# basalt
+# Pomona
 
 Local branching for parallel coding agents. Work in progress.
 
