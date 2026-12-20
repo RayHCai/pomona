@@ -1,0 +1,49 @@
+# Publishes to npm through trusted publishing (OIDC), so there is no npm token
+# and npm adds provenance by itself.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Check the packages without publishing them
+        type: boolean
+        default: true
+      tag:
+        description: npm dist-tag
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/pomona-release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+          path: packages/pomona-release
+      - run: tar -xf npm-packages.tar
+      - run: node scripts/upload-npm.ts --tag "$TAG" $DRY_RUN
+        env:
+          TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}

@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["src/*"]
+
+[workspace.package]
+# Single source of truth for the release version; build-npm.ts reads it too.
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+repository = "https://github.com/RayHCai/pomona"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+# Allowed in tests by clippy.toml.
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+lto = true
+strip = true

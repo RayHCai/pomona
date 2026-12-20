@@ -1,0 +1,14 @@
+{
+  "name": "pomona-release",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build-npm": "node scripts/build-npm.ts",
+    "upload-npm": "node scripts/upload-npm.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

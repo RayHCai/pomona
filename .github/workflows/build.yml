@@ -1,0 +1,75 @@
+# Builds the binary for every platform and assembles the npm packages.
+name: Build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  binary:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with packages/pomona-release/src/platform.ts.
+        include:
+          - { target: aarch64-apple-darwin, runner: macos-latest }
+          - { target: x86_64-apple-darwin, runner: macos-latest }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest }
+          - { target: x86_64-pc-windows-msvc, runner: windows-latest }
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install --no-self-update
+      - run: rustup target add "$TARGET"
+      - run: cargo build --release --locked --package pomona_cli --target "$TARGET"
+      - name: Stage the binary
+        run: |
+          mkdir -p "binaries/$TARGET"
+          cp "target/$TARGET/release/pomona${{ runner.os == 'Windows' && '.exe' || '' }}" "binaries/$TARGET/"
+      - name: Run the binary
+        # Cross-compiled on an arm64 runner.
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: '"binaries/$TARGET/pomona" --version'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-${{ matrix.target }}
+          path: binaries
+          if-no-files-found: error
+
+  npm:
+    needs: binary
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/pomona-release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        working-directory: .
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: binary-*
+          path: binaries
+          merge-multiple: true
+      - run: node scripts/build-npm.ts --binaries ../../binaries
+      - run: node scripts/upload-npm.ts --dry-run
+      # Artifacts drop executable bits and dotfiles, so ship a tarball.
+      - run: tar -cf npm-packages.tar dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-packages
+          path: packages/pomona-release/npm-packages.tar
+          if-no-files-found: error
