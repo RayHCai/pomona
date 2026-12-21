@@ -1,7 +1,15 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
-    "includes": ["packages/**", "*.json", "!**/dist", "!**/package-lock.json"]
+    "includes": [
+      "packages/**",
+      "*.json",
+      ".claude/hooks/**",
+      ".claude/settings.json",
+      "!**/dist",
+      "!**/package-lock.json",
+      "!!**/.claude/worktrees"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
