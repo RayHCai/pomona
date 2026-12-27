@@ -7,42 +7,25 @@ import { ratio, type Summary, summarize } from './shared/measure/stats.ts';
 interface Metric {
     label: string;
     pick: (s: Sample) => number | null;
-    format: (n: number) => string;
 }
 
 const ms = (n: number) => `${n.toFixed(n < 10 ? 2 : 1)} ms`;
-const bytes = (n: number) => {
-    const units = ['B', 'KiB', 'MiB', 'GiB'];
-    let value = n;
-    let unit = 0;
-    while (Math.abs(value) >= 1024 && unit < units.length - 1) {
-        value /= 1024;
-        unit++;
-    }
-    return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
-};
-
-const metrics: Metric[] = [
-    { label: 'wall', pick: (s) => s.wallMs, format: ms },
-    { label: 'cpu user', pick: (s) => s.cpuUserMs, format: ms },
-    { label: 'cpu sys', pick: (s) => s.cpuSysMs, format: ms },
-    { label: 'peak rss', pick: (s) => s.peakRssBytes, format: bytes },
-    { label: 'storage', pick: (s) => s.storageBytes, format: bytes },
-];
 
 export function renderReport(recording: Recording): string {
     const { options, environment: env } = recording;
     const backends = options.backends;
     const lines = [
-        `${recording.suite}: ${options.iterations} iterations, ${options.warmup} warmup, ${env.cache} cache`,
-        `${env.os.version} ${env.arch}, ${env.cpu.model} (${env.cpu.cores} cores), ${env.fileSystem ?? 'unknown fs'}` +
+        `${recording.suite}: ${options.iterations} iterations, ${options.warmup} warmup`,
+        `${env.os.version} ${env.arch}, ${env.cpu.model} (${env.cpu.cores} cores)` +
             `, pomona ${env.pomona.commit?.slice(0, 10) ?? 'unknown'}${env.pomona.dirty ? '+dirty' : ''}`,
         '',
     ];
 
     for (const record of recording.cases) {
-        lines.push(`${record.name}${record.trace ? ` (trace ${record.trace})` : ''}`);
-        if (record.error) lines.push(`  FAILED: ${record.error}`);
+        const status = record.error === undefined ? 'PASS' : 'FAIL';
+        lines.push(`${status}  ${record.name}${record.trace ? ` (trace ${record.trace})` : ''}`);
+        if (record.error !== undefined)
+            lines.push(`  error: ${record.error.replaceAll('\n', '\n  ')}`);
         const timed = record.samples.filter((s) => !s.warmup);
         const rows: string[][] = [
             [
@@ -53,11 +36,10 @@ export function renderReport(recording: Recording): string {
         ];
         const phaseNames = [...new Set(timed.flatMap((s) => Object.keys(s.phases)))].sort();
         const allMetrics: Metric[] = [
-            ...metrics,
+            { label: 'wall', pick: (s) => s.wallMs },
             ...phaseNames.map((name) => ({
                 label: `  ${name}`,
                 pick: (s: Sample) => s.phases[name] ?? null,
-                format: ms,
             })),
         ];
         for (const metric of allMetrics) {
@@ -66,9 +48,7 @@ export function renderReport(recording: Recording): string {
             const row = [
                 metric.label,
                 ...summaries.map((s) =>
-                    s
-                        ? `${metric.format(s.median)} / ${metric.format(s.p95)} / ${metric.format(s.min)}`
-                        : '-',
+                    s ? `${ms(s.median)} / ${ms(s.p95)} / ${ms(s.min)}` : '-',
                 ),
             ];
             if (backends.length > 1) {
@@ -81,9 +61,9 @@ export function renderReport(recording: Recording): string {
         lines.push('');
     }
     if (backends.length > 1)
-        lines.push(
-            `ratio is ${backends[0]} over ${backends[1]}, by median; below 1 is faster or smaller.`,
-        );
+        lines.push(`ratio is ${backends[0]} over ${backends[1]}, by median; below 1 is faster.`);
+    const failed = recording.cases.filter((c) => c.error !== undefined).length;
+    lines.push(`${recording.cases.length - failed} passed, ${failed} failed`);
     return lines.join('\n');
 }
 

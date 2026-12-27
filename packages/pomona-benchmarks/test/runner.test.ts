@@ -9,7 +9,6 @@ import { type RunOptions, runBenchmarks } from '../src/runner.ts';
 import { smoke } from '../src/suites/smoke/index.ts';
 import type { Suite } from '../src/types.ts';
 
-// Storage needs a scratch volume (macOS only, and slow to make), so these runs skip it.
 const out = mkdtempSync(join(tmpdir(), 'pomona-bench-test-'));
 after(() => rmSync(out, { recursive: true, force: true }));
 
@@ -17,9 +16,6 @@ const options: RunOptions = {
     backends: 'both',
     iterations: 2,
     warmup: 1,
-    cache: 'warm',
-    compute: true,
-    storage: false,
     outDir: out,
 };
 
@@ -56,11 +52,12 @@ test('runs every smoke case on both backends and records every sample', async ()
             assert.ok(sample.wallMs > 0);
             assert.ok(sample.processes > 0);
             assert.ok(`exec:${sample.backend}` in sample.phases);
-            assert.equal(sample.storageBytes, null);
         }
     }
     assert.match(readFileSync(result.logPath, 'utf8'), /case walk-tree/);
-    assert.match(renderReport(recording), /walk-tree[\s\S]+wall[\s\S]+ratio is ls over find/);
+    const report = renderReport(recording);
+    assert.match(report, /PASS {2}walk-tree[\s\S]+wall[\s\S]+ratio is ls over find/);
+    assert.match(report, /3 passed, 0 failed$/);
 });
 
 test('--no-baseline and --baseline-only run one side', async () => {
@@ -111,7 +108,10 @@ test('a failed verify marks the case, keeps going, and still cleans up', async (
     assert.match(result.recording.cases[0]?.error ?? '', /wrong answer/);
     assert.equal(result.recording.cases[1]?.error, undefined);
     assert.deepEqual(scratchDirs(), before);
-    assert.match(renderReport(result.recording), /FAILED: wrong answer/);
+    const report = renderReport(result.recording);
+    assert.match(report, /FAIL {2}always-wrong\n {2}error: wrong answer/);
+    assert.match(report, /PASS {2}list-root/);
+    assert.match(report, /1 passed, 1 failed$/);
 });
 
 test('rejects an unknown case', async () => {

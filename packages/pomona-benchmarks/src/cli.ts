@@ -1,32 +1,29 @@
-// just bench <suite> [--no-baseline | --baseline-only] [--trace <path>] [options]
-// just bench report <recording.json>
-// just bench            lists suites
-
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { errorMessage } from 'pomona-utils/error';
+import { streamSink } from 'pomona-utils/log';
 import { loadRecording } from './recording.ts';
 import { suites } from './registry.ts';
 import { renderReport } from './report.ts';
-import { type BackendSelection, runBenchmarks } from './runner.ts';
-import { volumeSupported } from './shared/measure/volume.ts';
+import { type BackendSelection, type RunOptions, runBenchmarks } from './runner.ts';
+import type { Suite } from './types.ts';
 
 const usage = `Usage:
-  just bench <suite> [options]       run a suite and print a comparison table
+  just bench [options]               run every suite
+  just bench <suite> [options]       run one suite and print a comparison table
   just bench report <recording>      print the table for a saved recording
-  just bench                         list suites and their cases
+  just bench --list                  list suites and their cases
 
 Options:
-  --no-baseline        run only the suite's backend
-  --baseline-only      run only the baseline
-  --trace <path>       replay a recorded trace (JSONL) as the only case
-  --case <name>        run only this case; repeat for more
+  --no-baseline        run only the suite's backend; not with --baseline-only
+  --baseline-only      run only the baseline; not with --no-baseline
+  --trace <path>       replay a recorded trace (JSONL) as the only case; needs a suite, not with --case
+  --case <name>        run only this case; repeat for more; needs a suite, not with --trace
   --iterations <n>     timed samples per backend and case (default 10)
   --warmup <n>         untimed samples per backend first (default 1)
-  --cold               drop the OS file cache before every sample (needs sudo)
-  --no-compute         skip /usr/bin/time, so timings carry no wrapper cost
-  --no-storage         skip the scratch volume and storage measurement
-  --out <dir>          where recordings and logs go (default: results/)
+  --out <dir>          where recordings and logs go (default: packages/pomona-benchmarks/results)
   --quiet              only print the table
+  -h, --help           show this help
 `;
 
 const defaultOut = join(import.meta.dirname, '..', 'results');
@@ -42,10 +39,8 @@ async function main(argv: string[]): Promise<number> {
             case: { type: 'string', multiple: true },
             iterations: { type: 'string', default: '10' },
             warmup: { type: 'string', default: '1' },
-            cold: { type: 'boolean', default: false },
-            'no-compute': { type: 'boolean', default: false },
-            'no-storage': { type: 'boolean', default: false },
             out: { type: 'string', default: defaultOut },
+            list: { type: 'boolean', default: false },
             quiet: { type: 'boolean', default: false },
             help: { type: 'boolean', short: 'h', default: false },
         },
@@ -56,7 +51,7 @@ async function main(argv: string[]): Promise<number> {
         process.stdout.write(usage);
         return 0;
     }
-    if (command === undefined) {
+    if (values.list) {
         process.stdout.write(listSuites());
         return 0;
     }
@@ -67,8 +62,11 @@ async function main(argv: string[]): Promise<number> {
     }
     if (rest.length > 0) return fail(`unexpected argument: ${rest.join(' ')}`);
 
-    const suite = suites.get(command);
-    if (!suite) return fail(`unknown suite "${command}"\n\n${listSuites()}`);
+    const suite = command === undefined ? undefined : suites.get(command);
+    if (command !== undefined && !suite) {
+        return fail(`unknown suite "${command}"\n\n${listSuites()}`);
+    }
+    if (!suite && (values.trace || values.case)) return fail('--trace and --case need a suite');
     if (values['no-baseline'] && values['baseline-only']) {
         return fail('--no-baseline and --baseline-only cannot be used together');
     }
@@ -82,29 +80,35 @@ async function main(argv: string[]): Promise<number> {
         : values['baseline-only']
           ? 'baseline'
           : 'both';
-    const storage = !values['no-storage'] && volumeSupported();
-    if (!values['no-storage'] && !storage && !values.quiet) {
-        process.stderr.write(
-            `no storage volume helper for ${process.platform} yet; storage is not measured\n`,
-        );
-    }
 
-    const result = await runBenchmarks(suite, {
+    const options: RunOptions = {
         backends,
         iterations,
         warmup,
         ...(values.case ? { cases: values.case } : {}),
         ...(values.trace ? { trace: values.trace } : {}),
-        cache: values.cold ? 'cold' : 'warm',
-        compute: !values['no-compute'],
-        storage,
         outDir: values.out,
-        ...(values.quiet ? {} : { onLog: (line: string) => process.stderr.write(`${line}\n`) }),
-    });
+        logSinks: values.quiet ? [] : [streamSink(process.stderr)],
+    };
+
+    let ok = true;
+    for (const selected of suite ? [suite] : suites.values()) {
+        try {
+            if (!(await runSuite(selected, options, values.quiet))) ok = false;
+        } catch (error) {
+            ok = false;
+            process.stderr.write(`bench: ${selected.name}: ${errorMessage(error)}\n`);
+        }
+    }
+    return ok ? 0 : 1;
+}
+
+async function runSuite(suite: Suite, options: RunOptions, quiet: boolean): Promise<boolean> {
+    const result = await runBenchmarks(suite, options);
     process.stdout.write(`\n${renderReport(result.recording)}\n`);
-    if (!values.quiet)
+    if (!quiet)
         process.stderr.write(`\nrecording: ${result.recordingPath}\nlog: ${result.logPath}\n`);
-    return result.ok ? 0 : 1;
+    return result.ok;
 }
 
 function listSuites(): string {
@@ -135,6 +139,6 @@ function fail(message: string): number {
 try {
     process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
-    process.stderr.write(`bench: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`bench: ${errorMessage(error)}\n`);
     process.exitCode = 1;
 }

@@ -1,11 +1,10 @@
 // Run an external command inside a sample. Every process a backend starts should go
-// through here, so its CPU and memory count toward the sample.
+// through here, so its time is recorded as a phase of the sample.
 
 import { spawn } from 'node:child_process';
 import { basename } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { currentMeter } from './meter.ts';
-import { type Rusage, timeWrapper } from './rusage.ts';
 
 export interface ExecOptions {
     cwd?: string;
@@ -21,35 +20,17 @@ export interface ExecResult {
     stderr: string;
 }
 
-/**
- * Inside a meter that measures compute, the command runs under /usr/bin/time, which
- * costs one extra fork and exec (about 1 ms on macOS) within the timed part. Both
- * sides of a comparison pay it; pass --no-compute for timings without it.
- */
 export async function exec(
     command: string,
     args: readonly string[],
     options: ExecOptions = {},
 ): Promise<ExecResult> {
     const meter = currentMeter();
-    const wrapper = meter?.computeComplete ? timeWrapper() : null;
-    const [file, argv] = wrapper
-        ? [wrapper.path, [wrapper.flag, command, ...args]]
-        : [command, [...args]];
-
     const start = performance.now();
-    const raw = await spawnCollect(file, argv, options);
+    const result = await spawnCollect(command, [...args], options);
     meter?.addPhase(`exec:${basename(command)}`, performance.now() - start);
+    meter?.addProcess();
 
-    let stderr = raw.stderr;
-    let rusage: Rusage | null = null;
-    if (wrapper) {
-        const parsed = wrapper.parse(raw.stderr);
-        if (parsed) ({ rusage, stderr } = parsed);
-    }
-    if (meter) meter.addProcess(rusage);
-
-    const result = { code: raw.code, stdout: raw.stdout, stderr };
     if (options.check !== false && result.code !== 0) {
         throw new Error(
             `${command} ${args.join(' ')} exited with ${result.code}\n${result.stderr.trim()}`,

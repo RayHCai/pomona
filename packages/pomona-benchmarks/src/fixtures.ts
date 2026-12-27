@@ -1,5 +1,5 @@
 // Benchmark fixtures: small repos generated from a fixed seed, so every machine and
-// every run gets the same bytes. Not shared with evals.
+// every run gets the same bytes.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';

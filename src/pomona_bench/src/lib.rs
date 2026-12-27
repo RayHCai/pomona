@@ -1,1 +1,1 @@
-//! Home for microsecond-level `cargo bench` work. Empty for now.
+//! Home for microsecond-level `cargo bench` work. Currently empty.

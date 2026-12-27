@@ -36,7 +36,7 @@ format:
 typecheck:
     npm run typecheck --workspaces --if-present
 
-# Run a benchmark suite; `just bench` lists suites, `just bench --help` shows options
+# Run every benchmark suite, or one by name; `just bench --list` lists them, `--help` shows options
 [positional-arguments]
 bench *args:
     @node packages/pomona-benchmarks/src/cli.ts "$@"

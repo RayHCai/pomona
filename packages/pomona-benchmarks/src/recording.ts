@@ -18,8 +18,6 @@ export interface Recording {
         warmup: number;
         /** Backend names, suite backend first. */
         backends: string[];
-        compute: boolean;
-        storage: string | null;
     };
     environment: Environment;
     fixtures: { id: string; hash: string }[];
@@ -44,14 +42,8 @@ export interface Sample {
     wallMs: number;
     /** Named parts of wallMs. `exec:<cmd>` is time spent in that program. */
     phases: Record<string, number>;
-    /** Processes started through exec(). Compute covers only these. */
+    /** Processes started through exec(). */
     processes: number;
-    /** Null when compute wasn't measured or a process had no rusage report. */
-    cpuUserMs: number | null;
-    cpuSysMs: number | null;
-    peakRssBytes: number | null;
-    /** Drop in free space on the run's volume. Null without one. */
-    storageBytes: number | null;
 }
 
 /** Write `<dir>/<suite>/<stamp>.json` and return its path. */

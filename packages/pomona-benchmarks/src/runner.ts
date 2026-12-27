@@ -1,16 +1,18 @@
 // Every suite runs the same pipeline:
 //   1. init     a fresh copy of each fixture, then each backend's own copy and its init
-//   2. cases    per sample: reset from snapshot, run (timed), measure, verify
+//   2. cases    per sample: reset from snapshot, run (timed), verify
 //   3. save     write the recording
 //   4. cleanup  delete every artifact, even after a failure, and check none are left
 //
 // Backends run one after the other, never in parallel, since parallel runs compete for
 // CPU, disk and cache. After warmup, the order alternates each iteration.
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { errorMessage } from 'pomona-utils/error';
+import { createLogger, fileSink, type LogSink } from 'pomona-utils/log';
 import { cloneTree } from './clone.ts';
 import { captureEnvironment } from './environment.ts';
 import { fixtureSpec, generateFixture } from './fixtures.ts';
@@ -21,10 +23,7 @@ import {
     type Sample,
     saveRecording,
 } from './recording.ts';
-import { type CacheState, dropFileCache } from './shared/measure/cache.ts';
 import { Meter, withMeter } from './shared/measure/meter.ts';
-import { timeWrapper } from './shared/measure/rusage.ts';
-import { createVolume, type Volume } from './shared/measure/volume.ts';
 import { readTrace } from './shared/trace.ts';
 import type { BaseBackend, BenchmarkCase, CaseContext, Fixture, Suite } from './types.ts';
 
@@ -38,15 +37,10 @@ export interface RunOptions {
     cases?: readonly string[];
     /** Replay this trace as the only case. */
     trace?: string;
-    cache: CacheState;
-    /** Measure CPU and memory of each process through /usr/bin/time. */
-    compute: boolean;
-    /** Measure storage on a scratch volume, where this OS has a helper. */
-    storage: boolean;
     /** Recordings and logs go to `<outDir>/<suite>/`. */
     outDir: string;
-    /** Called with each log line, besides writing it to the log file. */
-    onLog?: (line: string) => void;
+    /** Where log entries go besides the log file. Default: nowhere. */
+    logSinks?: readonly LogSink[];
 }
 
 export interface RunResult {
@@ -59,34 +53,22 @@ export interface RunResult {
 
 export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<RunResult> {
     const cases = selectCases(suite, options);
-    const factories = selectBackends(suite, options.backends);
+    const backendFactories = selectBackends(suite, options.backends);
     const startedAt = new Date();
     const stamp = startedAt.toISOString().replace(/[-:]/g, '').replace(/\..+/, '');
     mkdirSync(join(options.outDir, suite.name), { recursive: true });
     const logPath = join(options.outDir, suite.name, `${stamp}.log`);
-    const log = (line: string) => {
-        appendFileSync(logPath, `${new Date().toISOString()} ${line}\n`);
-        options.onLog?.(line);
-    };
-
-    if (options.cache === 'cold') await dropFileCache(); // fail early if it can't work
-    if (options.compute && !timeWrapper())
-        log(`no /usr/bin/time report on ${process.platform}; compute is not measured`);
+    const log = createLogger({ sinks: [fileSink(logPath), ...(options.logSinks ?? [])] });
 
     const scratch = mkdtempSync(join(tmpdir(), 'pomona-bench-'));
-    let volume: Volume | null = null;
     let ok = true;
     let saved: { recording: Recording; recordingPath: string } | null = null;
     try {
-        if (options.storage) {
-            volume = await createVolume(join(scratch, 'volume'));
-            log(`storage volume: ${volume.kind} at ${volume.root}`);
-        }
-        const runDir = join(volume?.root ?? scratch, 'run');
+        const runDir = join(scratch, 'run');
         mkdirSync(join(runDir, 'cases'), { recursive: true });
-        const environment = captureEnvironment(runDir, options.cache);
+        const environment = captureEnvironment();
 
-        // 1. Init: one pristine copy of each fixture for this run.
+        // 1. Init: one clean copy of each fixture for this run.
         const fixtures = new Map<string, Fixture>();
         for (const id of new Set(cases.map((c) => c.fixture))) {
             fixtures.set(id, generateFixture(fixtureSpec(id), join(runDir, 'fixtures', id)));
@@ -95,38 +77,37 @@ export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<
         // 2. Cases.
         const records: CaseRecord[] = [];
         let backendNames: string[] = [];
-        for (const [index, benchmark] of cases.entries()) {
-            const backends = factories.map((make) => make());
+        for (const [index, benchCase] of cases.entries()) {
+            const backends = backendFactories.map((make) => make());
             backendNames = backends.map((b) => b.name);
             const caseDir = join(runDir, 'cases', String(index));
             const record: CaseRecord = {
-                name: benchmark.name,
-                fixture: benchmark.fixture,
-                params: benchmark.params ?? {},
+                name: benchCase.name,
+                fixture: benchCase.fixture,
+                params: benchCase.params ?? {},
                 ...(options.trace ? { trace: options.trace } : {}),
                 samples: [],
             };
             records.push(record);
-            log(`case ${benchmark.name}`);
+            log.info(`case ${benchCase.name}`);
             try {
                 await runCase(
-                    benchmark,
+                    benchCase,
                     backends,
-                    fixtures.get(benchmark.fixture) as Fixture,
+                    fixtures.get(benchCase.fixture) as Fixture,
                     caseDir,
                     record,
                     options,
-                    volume,
                 );
             } catch (error) {
                 ok = false;
-                record.error = error instanceof Error ? error.message : String(error);
-                log(`case ${benchmark.name} failed: ${record.error}`);
+                record.error = errorMessage(error);
+                log.error(`case ${benchCase.name} failed: ${record.error}`);
             } finally {
                 for (const b of backends) {
                     await b.cleanup().catch((error: unknown) => {
                         ok = false;
-                        log(`${b.name} cleanup failed: ${String(error)}`);
+                        log.error(`${b.name} cleanup failed: ${errorMessage(error)}`);
                     });
                 }
                 rmSync(caseDir, { recursive: true, force: true });
@@ -143,28 +124,20 @@ export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<
                 iterations: options.iterations,
                 warmup: options.warmup,
                 backends: backendNames,
-                compute: options.compute && timeWrapper() !== null,
-                storage: volume?.kind ?? null,
             },
             environment,
             fixtures: [...fixtures.values()].map(({ id, hash }) => ({ id, hash })),
             cases: records,
         };
         const recordingPath = saveRecording(options.outDir, recording, stamp);
-        log(`recording: ${recordingPath}`);
+        log.info(`recording: ${recordingPath}`);
         saved = { recording, recordingPath };
     } finally {
         // 4. Cleanup, whatever happened above.
-        if (volume) {
-            await volume.detach().catch((error: unknown) => {
-                ok = false;
-                log(`detach failed: ${String(error)}`);
-            });
-        }
         rmSync(scratch, { recursive: true, force: true });
         if (existsSync(scratch)) {
             ok = false;
-            log(`cleanup left ${scratch} behind`);
+            log.error(`cleanup left ${scratch} behind`);
         }
     }
     if (!saved) throw new Error('no recording was saved'); // the try block rethrows first
@@ -172,68 +145,57 @@ export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<
 }
 
 async function runCase(
-    benchmark: BenchmarkCase,
+    benchCase: BenchmarkCase,
     backends: BaseBackend[],
-    pristine: Fixture,
+    cleanFixture: Fixture,
     caseDir: string,
     record: CaseRecord,
     options: RunOptions,
-    volume: Volume | null,
 ): Promise<void> {
     mkdirSync(caseDir);
-    const sides = backends.map((backend, i) => ({
-        backend,
-        work: join(caseDir, `work-${i}`),
-        snapshot: join(caseDir, `snapshot-${i}`),
-    }));
+    const workDir = (backend: BaseBackend) => join(caseDir, backend.name, 'work');
+    const snapshotDir = (backend: BaseBackend) => join(caseDir, backend.name, 'snapshot');
 
-    for (const side of sides) {
-        cloneTree(pristine.dir, side.work);
-        await side.backend.init({ ...pristine, dir: side.work });
-        cloneTree(side.work, side.snapshot);
+    for (const backend of backends) {
+        mkdirSync(join(caseDir, backend.name));
+        cloneTree(cleanFixture.dir, workDir(backend));
+        await backend.init({ ...cleanFixture, dir: workDir(backend) });
+        cloneTree(workDir(backend), snapshotDir(backend));
     }
 
-    const sample = async (side: (typeof sides)[number], iteration: number, warmup: boolean) => {
-        rmSync(side.work, { recursive: true, force: true });
-        cloneTree(side.snapshot, side.work);
-        if (options.cache === 'cold') await dropFileCache();
+    const sample = async (backend: BaseBackend, iteration: number, warmup: boolean) => {
+        rmSync(workDir(backend), { recursive: true, force: true });
+        cloneTree(snapshotDir(backend), workDir(backend));
 
         const ctx: CaseContext = {
-            fixture: { ...pristine, dir: side.work },
-            params: benchmark.params ?? {},
+            fixture: { ...cleanFixture, dir: workDir(backend) },
+            params: benchCase.params ?? {},
             iteration,
             warmup,
         };
-        const meter = new Meter(options.compute);
-        const freeBefore = volume ? await volume.freeBytes() : null;
+        const meter = new Meter();
         const start = performance.now();
-        const result = await withMeter(meter, () => benchmark.run(side.backend, ctx));
+        const result = await withMeter(meter, () => benchCase.run(backend, ctx));
         const wallMs = performance.now() - start;
-        const freeAfter = volume ? await volume.freeBytes() : null;
-        await benchmark.verify?.(side.backend, ctx, result);
+        await benchCase.verify?.(backend, ctx, result);
 
-        const compute = meter.computeComplete;
         const entry: Sample = {
-            backend: side.backend.name,
+            backend: backend.name,
             iteration,
             warmup,
             wallMs,
             phases: Object.fromEntries(meter.phases),
             processes: meter.processes,
-            cpuUserMs: compute ? meter.cpuUserMs : null,
-            cpuSysMs: compute ? meter.cpuSysMs : null,
-            peakRssBytes: compute && meter.processes > 0 ? meter.peakRssBytes : null,
-            storageBytes: freeBefore !== null && freeAfter !== null ? freeBefore - freeAfter : null,
         };
         record.samples.push(entry);
     };
 
     for (let i = 0; i < options.warmup; i++) {
-        for (const side of sides) await sample(side, i, true);
+        for (const backend of backends) await sample(backend, i, true);
     }
     for (let i = 0; i < options.iterations; i++) {
-        const order = i % 2 === 0 ? sides : [...sides].reverse();
-        for (const side of order) await sample(side, i, false);
+        const order = i % 2 === 0 ? backends : [...backends].reverse();
+        for (const backend of order) await sample(backend, i, false);
     }
 }
 

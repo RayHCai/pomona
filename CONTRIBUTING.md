@@ -9,10 +9,11 @@
 | Path | What it is |
 | --- | --- |
 | `src/pomona_cli` | The `pomona` binary |
-| `src/pomona_core` | Data layer (empty for now) |
-| `src/pomona_bench` | `cargo bench` benchmarks (empty for now) |
+| `src/pomona_core` | Data layer (empty) |
+| `src/pomona_bench` | `cargo bench` benchmarks (empty) |
 | `packages/pomona-release` | Builds and publishes the npm packages |
 | `packages/pomona-benchmarks` | `just bench` suites, runner and recordings |
+| `packages/pomona-utils` | Helpers shared by the TypeScript packages |
 
 ## Development
 

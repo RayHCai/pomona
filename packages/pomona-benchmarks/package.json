@@ -6,5 +6,8 @@
     "bench": "node src/cli.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc"
+  },
+  "dependencies": {
+    "pomona-utils": "*"
   }
 }

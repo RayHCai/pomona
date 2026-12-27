@@ -1,5 +1,4 @@
-// The one contract shared with evals/: evals write traces, benchmarks replay them.
-// Move this to a shared package once evals/ exists.
+// Recorded tool calls, which benchmarks can replay as a case.
 //
 // A trace is JSONL, one tool call per line:
 //   {"ts":"2026-12-20T10:00:00.000Z","tool":"ls","args":{"path":"src"},"exit":0}

@@ -27,25 +27,6 @@ export interface BaseBackend {
     cleanup(): Promise<void>;
 }
 
-/** The version-control operations the Scion suite and its git baseline implement. */
-export interface Backend extends BaseBackend {
-    fork(name: string): Promise<void>;
-    edit(fork: string, change: Change): Promise<void>;
-    commit(fork: string, msg: string): Promise<void>;
-    merge(from: string, into: string): Promise<MergeResult>;
-    discard(fork: string): Promise<void>;
-}
-
-export type Change =
-    | { kind: 'write'; path: string; content: string }
-    | { kind: 'delete'; path: string }
-    | { kind: 'rename'; from: string; to: string };
-
-export interface MergeResult {
-    clean: boolean;
-    conflicts: string[];
-}
-
 export type Params = Readonly<Record<string, number>>;
 
 export interface CaseContext {
