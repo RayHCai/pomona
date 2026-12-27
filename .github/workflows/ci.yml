@@ -26,3 +26,6 @@ jobs:
   build:
     needs: check
     uses: ./.github/workflows/build.yml
+    with:
+      # macOS runners are scarce, and a job that never gets one fails the run.
+      macos: ${{ github.event_name == 'push' }}

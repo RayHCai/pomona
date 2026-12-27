@@ -3,6 +3,11 @@ name: Build
 
 on:
   workflow_call:
+    inputs:
+      macos:
+        description: Build the macOS binaries. Without them the npm packages are incomplete.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -10,17 +15,25 @@ permissions:
 jobs:
   binary:
     name: ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: >-
+      ${{ contains(matrix.target, 'apple') && 'macos-latest'
+      || contains(matrix.target, 'windows') && 'windows-latest'
+      || startsWith(matrix.target, 'aarch64') && 'ubuntu-24.04-arm'
+      || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
         # Keep in step with packages/pomona-release/src/platform.ts.
-        include:
-          - { target: aarch64-apple-darwin, runner: macos-latest }
-          - { target: x86_64-apple-darwin, runner: macos-latest }
-          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
-          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest }
-          - { target: x86_64-pc-windows-msvc, runner: windows-latest }
+        target:
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+          - aarch64-unknown-linux-musl
+          - x86_64-unknown-linux-musl
+          - x86_64-pc-windows-msvc
+        # An empty target matches nothing, so nothing is excluded.
+        exclude:
+          - target: ${{ !inputs.macos && 'aarch64-apple-darwin' || '' }}
+          - target: ${{ !inputs.macos && 'x86_64-apple-darwin' || '' }}
     defaults:
       run:
         shell: bash
@@ -64,7 +77,7 @@ jobs:
           pattern: binary-*
           path: binaries
           merge-multiple: true
-      - run: node scripts/build-npm.ts --binaries ../../binaries
+      - run: node scripts/build-npm.ts --binaries ../../binaries ${{ !inputs.macos && '--allow-missing' || '' }}
       - run: node scripts/upload-npm.ts --dry-run
       # Artifacts drop executable bits and dotfiles, so ship a tarball.
       - run: tar -cf npm-packages.tar dist
