@@ -9,12 +9,21 @@ import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import { text } from 'node:stream/consumers';
 
 const root = realpathSync(join(import.meta.dirname, '..', '..'));
-const edited = JSON.parse(await text(process.stdin))?.tool_input?.file_path;
+const file = await editedFile();
+if (file !== undefined && isInRepository(file)) format(file);
 
-if (typeof edited === 'string') {
-    // Real paths, so that a checkout reached through a symlink still matches.
-    const file = realpathSync(edited);
-    if (isInRepository(file)) format(file);
+/**
+ * The real path of the edited file, so that a checkout reached through a
+ * symlink still matches. Undefined when the input has no file or the file is
+ * gone, because a formatting hook should never report an error of its own.
+ */
+async function editedFile() {
+    try {
+        const edited = JSON.parse(await text(process.stdin))?.tool_input?.file_path;
+        return typeof edited === 'string' ? realpathSync(edited) : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function format(file) {

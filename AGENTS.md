@@ -11,22 +11,14 @@ Pomona is a set of optimizations for coding agents, shipped as a Rust CLI,
 
 ## Commands
 
-| Task | Command |
-| --- | --- |
-| Install dependencies | `npm ci` (rustup installs the pinned Rust on first use) |
-| Run the CLI | `cargo run -p pomona_cli -- <args>` |
-| Test a crate, or one test | `cargo test -p <crate> [<test name>]` |
-| Lint a crate | `cargo clippy -p <crate> --all-targets -- -D warnings` |
-| Test the npm packaging | `npm test -w pomona-release` |
-| Fix formatting | `npm run format` |
-| Run what CI runs | `npm run lint && npm run typecheck && npm test` |
+The scripts in `package.json` are the commands CI runs; the `justfile` repeats
+them for people who use `just`. When you change a script, make the same change
+in the `justfile`.
 
-Use the narrow commands while you work. `npm test` also builds the release
-binary with LTO, so run the full check once, at the end.
-
-The `justfile` repeats the npm scripts' commands for people who use `just`, but
-CI runs only the npm scripts. When you change a script in `package.json`, make
-the same change in the `justfile`.
+While you work, test and lint only the crate you changed, with
+`cargo test -p <crate>` and `cargo clippy -p <crate> --all-targets -- -D warnings`.
+`npm test` builds the release binary with LTO, so run the full
+`npm run lint && npm run typecheck && npm test` once, at the end.
 
 ## Before you call it done
 
