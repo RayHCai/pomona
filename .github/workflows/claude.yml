@@ -1,8 +1,4 @@
 # Reviews each pull request once, and answers @claude in pull request comments.
-#
-# Needs the Claude GitHub App and a CLAUDE_CODE_OAUTH_TOKEN secret, which comes from
-# `claude setup-token` and expires after a year. Runs count towards that person's
-# Claude plan. Adding an ANTHROPIC_API_KEY here would bill at API rates instead.
 name: Claude
 
 on:
