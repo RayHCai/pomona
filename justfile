@@ -36,5 +36,10 @@ format:
 typecheck:
     npm run typecheck --workspaces --if-present
 
+# Run a benchmark suite; `just bench` lists suites, `just bench --help` shows options
+[positional-arguments]
+bench *args:
+    @node packages/pomona-benchmarks/src/cli.ts "$@"
+
 # Everything CI's check job runs
 ci: lint typecheck test

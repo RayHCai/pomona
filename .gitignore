@@ -6,3 +6,4 @@ dist/
 .claude/worktrees/
 .claude/agent-memory-local/
 CLAUDE.local.md
+/packages/pomona-benchmarks/results/

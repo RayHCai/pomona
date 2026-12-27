@@ -12,6 +12,7 @@
 | `src/pomona_core` | Data layer (empty for now) |
 | `src/pomona_bench` | `cargo bench` benchmarks (empty for now) |
 | `packages/pomona-release` | Builds and publishes the npm packages |
+| `packages/pomona-benchmarks` | `just bench` suites, runner and recordings |
 
 ## Development
 
@@ -29,6 +30,9 @@ npm run typecheck
 
 If you have [just](https://github.com/casey/just), `just` lists the same commands plus
 `just ci`.
+
+`just bench` (or `npm run bench --`) runs benchmark suites. See
+[packages/pomona-benchmarks](packages/pomona-benchmarks/README.md).
 
 ## How the npm package works
 
