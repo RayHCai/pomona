@@ -27,6 +27,9 @@ npm run format
 npm run typecheck
 ```
 
+If you have [just](https://github.com/casey/just), `just` lists the same commands plus
+`just ci`.
+
 ## How the npm package works
 
 The CLI is a Rust binary, and npm only delivers it. `pomona` has one optional
@@ -39,15 +42,7 @@ with the binary, which avoids starting Node on every call. Windows and Yarn keep
 launcher, because they run it through `node`. `POMONA_BINARY` makes the launcher run
 another binary.
 
-The published `package.json` files are generated and never committed. To build the
-packages for your own machine (here an Apple silicon Mac):
-
-```sh
-npm run build -- --target aarch64-apple-darwin
-mkdir -p target/npm/aarch64-apple-darwin
-cp target/aarch64-apple-darwin/release/pomona target/npm/aarch64-apple-darwin/
-node packages/pomona-release/scripts/build-npm.ts --binaries target/npm --allow-missing
-```
+The published `package.json` files are generated and never committed.
 
 ## Releasing
 
