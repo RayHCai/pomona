@@ -10,7 +10,6 @@ just bench smoke                            # run and baseline, side by side
 just bench smoke --no-baseline              # each case's run only
 just bench smoke --baseline-only            # each case's baseline only
 just bench smoke --case list-root,walk-tree # only these cases
-just bench smoke --trace run.trace.jsonl    # replay a recorded trace as a case
 just bench smoke --iterations 30            # more timed samples (default 10)
 just bench smoke --fail-on-stale            # exit 1 if a fixture changed; CI uses this
 just bench report results/smoke/<stamp>.json

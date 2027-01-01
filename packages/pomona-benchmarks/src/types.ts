@@ -1,5 +1,4 @@
 import type { Fixture } from 'pomona-testing/fixtures';
-import type { Trace } from 'pomona-testing/trace';
 import type { Family, Platform, PlatformKey } from 'pomona-utils/platform';
 
 export type Params = Readonly<Record<string, number>>;
@@ -47,9 +46,6 @@ export interface BenchmarkCase {
     expected(ctx: CaseContext, result: unknown): unknown;
 }
 
-/** A replayed trace. It has no known answer, so nothing checks its result. */
-export type TraceCase = Omit<BenchmarkCase, 'expected'>;
-
 export interface Suite {
     /** Used on the command line: `just bench <name>`. */
     name: string;
@@ -61,6 +57,4 @@ export interface Suite {
      */
     fixtures: Readonly<Record<string, string>>;
     cases: readonly BenchmarkCase[];
-    /** Turn a recorded trace into a case. Suites without it can't replay traces. */
-    fromTrace?(trace: Trace): TraceCase;
 }

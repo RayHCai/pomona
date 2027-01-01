@@ -19,21 +19,12 @@ import { join } from 'node:path';
 import { captureEnvironment } from 'pomona-testing/environment';
 import { type Fixture, loadFixture } from 'pomona-testing/fixtures';
 import { measure } from 'pomona-testing/measure/meter';
-import { readTrace } from 'pomona-testing/trace';
 import { type WorkingCopy, Workspace } from 'pomona-testing/workspace';
 import { errorMessage } from 'pomona-utils/error';
 import { createLogger, fileSink, type LogSink } from 'pomona-utils/log';
 import { currentPlatform, type Platform } from 'pomona-utils/platform';
 import { type CaseRecord, RECORDING_SCHEMA, type Recording, saveRecording } from './recording.ts';
-import type {
-    BenchmarkCase,
-    CaseContext,
-    PlatformRun,
-    Run,
-    Side,
-    Suite,
-    TraceCase,
-} from './types.ts';
+import type { BenchmarkCase, CaseContext, PlatformRun, Run, Side, Suite } from './types.ts';
 
 export interface RunOptions {
     /** Which sides to time, in order. */
@@ -42,8 +33,6 @@ export interface RunOptions {
     warmup: number;
     /** Only these cases. Default: all. */
     cases?: readonly string[];
-    /** Replay this trace as the only case. */
-    trace?: string;
     /** Recordings and logs go to `<outDir>/<suite>/`. */
     outDir: string;
     /** Decides which cases are skipped, and is passed to the rest. Default: this machine's. */
@@ -93,7 +82,6 @@ export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<
             name: benchCase.name,
             fixture: benchCase.fixture,
             params: benchCase.params ?? {},
-            ...(options.trace ? { trace: options.trace } : {}),
             samples: [],
         };
         records.push(record);
@@ -169,7 +157,7 @@ function resolveRun(run: PlatformRun, platform: Platform): Run {
 }
 
 async function runCase(
-    benchCase: BenchmarkCase | TraceCase,
+    benchCase: BenchmarkCase,
     sideNames: readonly Side[],
     fixture: Fixture,
     workspace: Workspace,
@@ -200,13 +188,7 @@ async function runCase(
             warmup,
         };
         const { result, measurement } = await measure(() => run(ctx));
-        if ('expected' in benchCase) {
-            assert.deepEqual(
-                result,
-                await benchCase.expected(ctx, result),
-                `${side}: wrong result`,
-            );
-        }
+        assert.deepEqual(result, await benchCase.expected(ctx, result), `${side}: wrong result`);
         record.samples.push({ side, iteration, warmup, ...measurement });
     };
 
@@ -219,11 +201,7 @@ async function runCase(
     }
 }
 
-function selectCases(suite: Suite, options: RunOptions): (BenchmarkCase | TraceCase)[] {
-    if (options.trace) {
-        if (!suite.fromTrace) throw new Error(`suite "${suite.name}" can't replay traces`);
-        return [suite.fromTrace(readTrace(options.trace))];
-    }
+function selectCases(suite: Suite, options: RunOptions): BenchmarkCase[] {
     if (!options.cases?.length) return [...suite.cases];
     return options.cases.map((name) => {
         const found = suite.cases.find((c) => c.name === name);

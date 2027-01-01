@@ -82,20 +82,6 @@ test('--no-baseline and --baseline-only run one side', async () => {
     assert.doesNotMatch(renderReport(baselineOnly.recording), /\bratio\b/);
 });
 
-test('replays a trace as a case', async () => {
-    const trace = join(import.meta.dirname, 'data', 'smoke.trace.jsonl');
-    const result = await runBenchmarks(smoke, { ...options, trace });
-    assert.equal(result.ok, true);
-    const [record] = result.recording.cases;
-    assert.equal(record?.trace, trace);
-    // three calls per sample
-    const runs = record?.samples.filter((s) => s.side === 'run');
-    assert.deepEqual(
-        runs?.map((s) => s.processes),
-        [3, 3, 3],
-    );
-});
-
 test('a wrong result marks the case, keeps going, and still cleans up', async () => {
     const before = scratchDirs();
     const broken: Suite = {

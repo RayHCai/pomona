@@ -29,8 +29,6 @@ export interface CaseRecord {
     name: string;
     fixture: string;
     params: Params;
-    /** Set when the case is a replayed trace. */
-    trace?: string;
     samples: Sample[];
     /** Why the case didn't run. Set only when it was skipped. */
     skipped?: string;

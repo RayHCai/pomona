@@ -58,7 +58,6 @@ A hash you didn't expect to change usually means a stray file in the fixture's f
 | `pomona-testing/measure/exec`  | `exec()`: run a program and record its time as a phase |
 | `pomona-testing/measure/stats` | `summarize()`: median, p95 and min                     |
 | `pomona-testing/environment`   | `captureEnvironment()`: the machine a result is from   |
-| `pomona-testing/trace`         | Read and write recorded tool calls                     |
 
 ## Platforms
 

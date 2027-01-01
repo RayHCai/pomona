@@ -18,8 +18,7 @@ const usage = `Usage:
 Options:
   --no-baseline        time only each case's run; not with --baseline-only
   --baseline-only      time only each case's baseline; not with --no-baseline
-  --trace <path>       replay a recorded trace (JSONL) as the only case; needs a suite, not with --case
-  --case <names>       run only these cases, comma-separated; needs a suite, not with --trace
+  --case <names>       run only these cases, comma-separated; needs a suite
   --iterations <n>     timed samples per side (run, baseline) and case (default 10)
   --warmup <n>         untimed samples per side first (default 1)
   --fail-on-stale      exit 1 if a fixture changed since a suite's answers were checked
@@ -37,7 +36,6 @@ async function main(argv: string[]): Promise<number> {
         options: {
             'no-baseline': { type: 'boolean', default: false },
             'baseline-only': { type: 'boolean', default: false },
-            trace: { type: 'string' },
             case: { type: 'string', multiple: true },
             iterations: { type: 'string', default: '10' },
             warmup: { type: 'string', default: '1' },
@@ -69,11 +67,10 @@ async function main(argv: string[]): Promise<number> {
     if (command !== undefined && !suite) {
         return fail(`unknown suite "${command}"\n\n${listSuites()}`);
     }
-    if (!suite && (values.trace || values.case)) return fail('--trace and --case need a suite');
+    if (!suite && values.case) return fail('--case needs a suite');
     if (values['no-baseline'] && values['baseline-only']) {
         return fail('--no-baseline and --baseline-only cannot be used together');
     }
-    if (values.trace && values.case) return fail('--trace and --case cannot be used together');
     const cases = values.case?.flatMap((list) => list.split(',').map((name) => name.trim()));
     if (cases?.includes('')) return fail('--case takes a comma-separated list of case names');
     const iterations = count(values.iterations, '--iterations', 1);
@@ -91,7 +88,6 @@ async function main(argv: string[]): Promise<number> {
         iterations,
         warmup,
         ...(cases ? { cases } : {}),
-        ...(values.trace ? { trace: values.trace } : {}),
         outDir: values.out,
         logSinks: values.quiet ? [] : [streamSink(process.stderr)],
     };
@@ -125,7 +121,6 @@ function listSuites(): string {
     for (const suite of suites.values()) {
         lines.push(`  ${suite.name}  ${suite.description}`);
         lines.push(`    cases: ${suite.cases.map(label).join(', ')}`);
-        if (suite.fromTrace) lines.push('    replays traces');
     }
     lines.push('', 'Run `just bench --help` for options.', '');
     return lines.join('\n');

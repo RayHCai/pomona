@@ -29,9 +29,7 @@ export function renderReport(recording: Recording): string {
             continue;
         }
         const status = statusOf(record);
-        lines.push(
-            `${status.padEnd(5)} ${record.name}${record.trace ? ` (trace ${record.trace})` : ''}`,
-        );
+        lines.push(`${status.padEnd(5)} ${record.name}`);
         if (record.error !== undefined)
             lines.push(`  error: ${record.error.replaceAll('\n', '\n  ')}`);
         if (record.stale)
