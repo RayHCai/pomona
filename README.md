@@ -35,6 +35,7 @@ npm install -g pomona
   - [Development](CONTRIBUTING.md#development)
   - [How the npm package works](CONTRIBUTING.md#how-the-npm-package-works)
   - [Releasing](CONTRIBUTING.md#releasing)
+  - [Coding agents](CONTRIBUTING.md#coding-agents)
 
 - Community
   - [Report a bug or request a feature](https://github.com/RayHCai/pomona/issues/new/choose)

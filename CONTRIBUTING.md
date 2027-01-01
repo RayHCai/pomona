@@ -53,3 +53,29 @@ Each npm package needs a trusted publisher that points to this repository,
 `release.yml` and the `release` environment, with direct `npm publish` allowed. npm
 only accepts one for a package that already exists, so publish a new platform package
 once by hand first.
+
+## Coding agents
+
+Contributions made with coding agents are welcome. [AGENTS.md](AGENTS.md) holds the
+rules they follow here, and [REVIEW.md](REVIEW.md) the instructions for code review.
+Codex, Cursor and most other agents read `AGENTS.md` directly; Claude Code reads it
+through `CLAUDE.md`, which only imports it.
+
+If you use an agent:
+
+- You are responsible for every line. Read the whole change and be able to explain it
+  without the agent.
+- Say so in the PR. The attribution Claude Code adds to commits and PRs counts.
+- Read what the agent writes for other people, such as issues, PR descriptions and
+  review replies, before it is posted.
+
+`.claude/settings.json` holds the shared Claude Code settings: a hook that formats each
+file Claude edits, and rules that deny the usual npm publish commands. Personal
+settings go in `.claude/settings.local.json`, which git ignores.
+
+When agents keep making the same mistake, add a rule to `AGENTS.md`, or to an
+`AGENTS.md` in the directory it applies to, next to a `CLAUDE.md` that contains
+`@AGENTS.md`. Agents load these files into every session that works there, so keep the
+bar high: a rule should be non-obvious, have come up more than once, and be specific
+enough to act on. Describe the traps; agents can read the code's structure for
+themselves.
