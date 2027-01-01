@@ -12,29 +12,41 @@ interface Metric {
 
 const ms = (n: number) => `${n.toFixed(n < 10 ? 2 : 1)} ms`;
 
-export function renderReport(recording: Recording): string {
+type Style = 'red' | 'green' | 'yellow' | 'dim';
+/** Styles a piece of text, or returns it as is where color isn't wanted. */
+export type Paint = (style: Style, text: string) => string;
+
+const plain: Paint = (_style, text) => text;
+
+/** Plain text unless the caller passes a `paint`. */
+export function renderReport(recording: Recording, paint: Paint = plain): string {
     const { options, environment: env } = recording;
     const { sides } = options;
     let compared = false;
     const lines = [
         `${recording.suite}: ${options.iterations} iterations, ${options.warmup} warmup`,
-        `${env.os.version} ${env.platform}, ${env.cpu.model} (${env.cpu.cores} cores)` +
-            `, pomona ${env.pomona.commit?.slice(0, 10) ?? 'unknown'}${env.pomona.dirty ? '+dirty' : ''}`,
+        paint(
+            'dim',
+            `${env.os.version} ${env.platform}, ${env.cpu.model} (${env.cpu.cores} cores)` +
+                `, pomona ${env.pomona.commit?.slice(0, 10) ?? 'unknown'}${env.pomona.dirty ? '+dirty' : ''}`,
+        ),
         '',
     ];
 
     for (const record of recording.cases) {
         if (record.skipped !== undefined) {
-            lines.push(`SKIP  ${record.name} (${env.platform}: ${record.skipped})`, '');
+            lines.push(
+                `${statusLabel('SKIP', paint)} ${record.name} (${env.platform}: ${record.skipped})`,
+                '',
+            );
             continue;
         }
-        const status = statusOf(record);
-        lines.push(`${status.padEnd(5)} ${record.name}`);
+        lines.push(`${statusLabel(statusOf(record), paint)} ${record.name}`);
         if (record.error !== undefined)
-            lines.push(`  error: ${record.error.replaceAll('\n', '\n  ')}`);
+            lines.push(`  ${paint('red', 'error:')} ${record.error.replaceAll('\n', '\n  ')}`);
         if (record.stale)
             lines.push(
-                `  stale: fixture ${record.fixture} changed (${shortHash(record.stale.expected)} to ` +
+                `  ${paint('yellow', 'stale:')} fixture ${record.fixture} changed (${shortHash(record.stale.expected)} to ` +
                     `${shortHash(record.stale.actual)}). Check the expected answers, then update the suite's hash.`,
             );
         const timed = record.samples.filter((s) => !s.warmup);
@@ -72,19 +84,41 @@ export function renderReport(recording: Recording): string {
         if (rows.length > 1) lines.push(...table(rows).map((line) => `  ${line}`));
         lines.push('');
     }
-    if (compared) lines.push('ratio is run over baseline, by median; below 1 is faster.');
+    if (compared)
+        lines.push(paint('dim', 'ratio is run over baseline, by median; below 1 is faster.'));
     const count = (status: Status) => recording.cases.filter((c) => statusOf(c) === status).length;
+    const passed = count('PASS');
+    const failed = count('FAIL');
     const stale = count('STALE');
     const skipped = count('SKIP');
     lines.push(
-        `${count('PASS')} passed, ${count('FAIL')} failed` +
-            (stale > 0 ? `, ${stale} stale` : '') +
-            (skipped > 0 ? `, ${skipped} skipped` : ''),
+        [
+            tally(passed, 'passed', 'green', paint),
+            tally(failed, 'failed', 'red', paint),
+            ...(stale > 0 ? [tally(stale, 'stale', 'yellow', paint)] : []),
+            ...(skipped > 0 ? [tally(skipped, 'skipped', 'dim', paint)] : []),
+        ].join(', '),
     );
     return lines.join('\n');
 }
 
 type Status = 'PASS' | 'FAIL' | 'STALE' | 'SKIP';
+
+const statusStyle: Record<Status, Style> = {
+    PASS: 'green',
+    FAIL: 'red',
+    STALE: 'yellow',
+    SKIP: 'dim',
+};
+
+/** Pads before painting, because escape codes would count toward the width. */
+const statusLabel = (status: Status, paint: Paint) => paint(statusStyle[status], status.padEnd(5));
+
+/** A zero stays plain, so "0 failed" isn't red. */
+function tally(n: number, label: string, style: Style, paint: Paint): string {
+    const text = `${n} ${label}`;
+    return n > 0 ? paint(style, text) : text;
+}
 
 /** A wrong answer is FAIL even when the fixture is stale too. */
 function statusOf(record: CaseRecord): Status {

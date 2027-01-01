@@ -1,11 +1,11 @@
 import { join } from 'node:path';
-import { parseArgs } from 'node:util';
+import { parseArgs, styleText } from 'node:util';
 import { errorMessage } from 'pomona-utils/error';
 import { streamSink } from 'pomona-utils/log';
 import { currentPlatform } from 'pomona-utils/platform';
 import { loadRecording } from './recording.ts';
 import { suites } from './registry.ts';
-import { renderReport } from './report.ts';
+import { type Paint, renderReport } from './report.ts';
 import { type RunOptions, type RunResult, runBenchmarks, skipReason } from './runner.ts';
 import type { BenchmarkCase, Side, Suite } from './types.ts';
 
@@ -28,6 +28,9 @@ Options:
 `;
 
 const defaultOut = join(import.meta.dirname, '..', 'results');
+
+/** Color only when stdout supports it: not when piped, or when NO_COLOR is set. */
+const paint: Paint = (style, text) => styleText(style, text, { stream: process.stdout });
 
 async function main(argv: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
@@ -58,7 +61,7 @@ async function main(argv: string[]): Promise<number> {
     }
     if (command === 'report') {
         if (rest.length !== 1) return fail('report takes one recording path');
-        process.stdout.write(`${renderReport(loadRecording(rest[0] as string))}\n`);
+        process.stdout.write(`${renderReport(loadRecording(rest[0] as string), paint)}\n`);
         return 0;
     }
     if (rest.length > 0) return fail(`unexpected argument: ${rest.join(' ')}`);
@@ -107,7 +110,7 @@ async function main(argv: string[]): Promise<number> {
 
 async function runSuite(suite: Suite, options: RunOptions, quiet: boolean): Promise<RunResult> {
     const result = await runBenchmarks(suite, options);
-    process.stdout.write(`\n${renderReport(result.recording)}\n`);
+    process.stdout.write(`\n${renderReport(result.recording, paint)}\n`);
     if (!quiet)
         process.stderr.write(`\nrecording: ${result.recordingPath}\nlog: ${result.logPath}\n`);
     return result;

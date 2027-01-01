@@ -144,6 +144,12 @@ test('a changed fixture makes a case stale, but a wrong result still fails', asy
     assert.match(report, /^STALE right\n {2}stale: fixture tiny-ts changed \(an-older-has to /m);
     assert.match(report, /^FAIL {2}wrong\n {2}error: [\s\S]+? {2}stale: fixture tiny-ts changed/m);
     assert.match(report, /0 passed, 1 failed, 1 stale$/);
+
+    const painted = renderReport(both.recording, (style, text) => `<${style}>${text}</>`);
+    assert.match(painted, /^<yellow>STALE<\/> right\n {2}<yellow>stale:<\/> fixture/m);
+    assert.match(painted, /^<red>FAIL <\/> wrong\n {2}<red>error:<\/> /m);
+    assert.match(painted, /0 passed, <red>1 failed<\/>, <yellow>1 stale<\/>$/);
+    assert.equal(painted.replaceAll(/<\/?\w*>/g, ''), report, 'color changed the text');
 });
 
 test('rejects a case whose fixture the suite does not list', async () => {
