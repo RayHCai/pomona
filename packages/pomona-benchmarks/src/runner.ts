@@ -1,8 +1,8 @@
 // Every suite runs the same pipeline:
 //   1. load     read each fixture the cases need, and compare its hash with the suite's
 //   2. cases    each in its own workspace: copy the fixture for each side (run and
-//               baseline); then per sample: reset the copy, run (timed), check the result
-//               against `expected`; then delete the workspace, even after a failure, and
+//               baseline); then per sample: reset the copy, run (timed), pass the result
+//               to `expected` to check; then delete the workspace, even after a failure, and
 //               check nothing is left
 //   3. save     write the recording
 //
@@ -13,7 +13,6 @@
 // The sides run one after the other, never in parallel, since parallel runs compete for
 // CPU, disk and cache. After warmup, the order alternates each iteration.
 
-import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { captureEnvironment } from 'pomona-testing/environment';
@@ -188,7 +187,11 @@ async function runCase(
             warmup,
         };
         const { result, measurement } = await measure(() => run(ctx));
-        assert.deepEqual(result, await benchCase.expected(ctx, result), `${side}: wrong result`);
+        try {
+            await benchCase.expected(ctx, result);
+        } catch (error) {
+            throw new Error(`${side}: ${errorMessage(error)}`, { cause: error });
+        }
         record.samples.push({ side, iteration, warmup, ...measurement });
     };
 

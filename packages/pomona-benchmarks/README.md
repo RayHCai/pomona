@@ -34,9 +34,9 @@ Both sides, `run` and `baseline`, run unless you pass `--no-baseline` or `--base
 
 1. **Load** each fixture the cases need, and compare its hash with the suite's.
 2. **Cases:** give each side its own copy of the fixture. Then per sample, restore the
-   copy, run the side (timed), and compare its result with `expected`. The sides take
-   turns, never run in parallel, and swap order each iteration. Every copy is deleted
-   after the case, even after a failure, and the runner checks nothing is left.
+   copy, run the side (timed), and pass its raw result to `expected` to check (untimed).
+   The sides take turns, never run in parallel, and swap order each iteration. Every copy
+   is deleted after the case, even after a failure, and the runner checks nothing is left.
 3. **Save** the recording.
 
 ## Stale cases
@@ -68,7 +68,7 @@ const cloneTree: BenchmarkCase = {
     fixture: 'tiny-ts',
     skip: { win32: 'needs copy-on-write clones' },
     run: ({ fixture }) => new CloneDriver(fixture.dir).clone(),
-    expected: () => undefined,
+    expected: ({ fixture }) => assert.ok(existsSync(join(fixture.dir, 'clone'))),
 };
 ```
 
@@ -96,9 +96,10 @@ can use several, in `run` and in `baseline`.
    Fixtures come from [pomona-testing](../pomona-testing/README.md).
 2. Put helpers for a feature in `src/drivers/<feature>.ts`. Start every process through
    `exec()` from `pomona-testing/measure/exec`, so its time shows up as a phase.
-3. Give every case an `expected`. It returns the right answer, which must match the result
-   of both sides. It also gets the result as its second argument, and can check side
-   effects such as edited files.
+3. Return raw output from `run` and `baseline`, and give every case an `expected`. It gets
+   the result of each sample of both sides as its second argument, parses it, and throws if
+   it's wrong, usually through `assert`. It isn't timed, so parsing and sorting that only
+   the check needs go there. It can also check side effects such as edited files.
 4. List every fixture the cases use in the suite's `fixtures`, with its hash from
    `just fixture-hash`.
 5. Add the suite to `src/registry.ts`.

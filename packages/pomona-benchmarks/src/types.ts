@@ -34,16 +34,16 @@ export interface BenchmarkCase {
      * A key is a family, an OS or one platform. Reports still list the case, as skipped.
      */
     skip?: Partial<Record<PlatformKey, string>>;
-    /** The timed part. */
+    /** The timed part. Returns raw output. */
     run: PlatformRun;
-    /** What `run` is compared against, timed the same way. Must give the same result. */
+    /** What `run` is compared against, timed the same way. Must give the same answer. */
     baseline?: PlatformRun;
     /**
-     * Returns the right answer, which the runner compares with `result` after every sample
-     * of either side. Can also check side effects, such as edited files, and throw if
-     * they're wrong. Untimed, and may be async.
+     * Checks the raw `result` of every sample of either side: parses it, compares it with the
+     * right answer, and throws if it's wrong. Can also check side effects, such as edited
+     * files. Untimed, and may be async.
      */
-    expected(ctx: CaseContext, result: unknown): unknown;
+    expected(ctx: CaseContext, result: unknown): void | Promise<void>;
 }
 
 export interface Suite {

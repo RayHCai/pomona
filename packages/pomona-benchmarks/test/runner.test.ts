@@ -20,6 +20,12 @@ const options: RunOptions = {
     outDir: out,
 };
 
+/** An `expected` that wants exactly `answer`. */
+const is =
+    (answer: unknown): BenchmarkCase['expected'] =>
+    (_ctx, result) =>
+        assert.equal(result, answer);
+
 function scratchDirs(): string[] {
     return readdirSync(tmpdir()).filter(
         (name) => name.startsWith('pomona-bench-') && join(tmpdir(), name) !== out,
@@ -92,7 +98,7 @@ test('a wrong result marks the case, keeps going, and still cleans up', async ()
                 name: 'always-wrong',
                 fixture: 'tiny-ts',
                 run: async () => 'fast',
-                expected: () => 'right',
+                expected: (_ctx, result) => assert.equal(result, 'right', 'wrong result'),
             },
             {
                 name: 'bad-side-effect',
@@ -108,7 +114,7 @@ test('a wrong result marks the case, keeps going, and still cleans up', async ()
     const result = await runBenchmarks(broken, options);
     assert.equal(result.ok, false);
     assert.match(result.recording.cases[0]?.error ?? '', /run: wrong result/);
-    assert.match(result.recording.cases[1]?.error ?? '', /file not edited/);
+    assert.match(result.recording.cases[1]?.error ?? '', /run: file not edited/);
     assert.equal(result.recording.cases[2]?.error, undefined);
     assert.deepEqual(scratchDirs(), before);
     const report = renderReport(result.recording);
@@ -123,8 +129,8 @@ test('a changed fixture makes a case stale, but a wrong result still fails', asy
         name: 'stale',
         fixtures: { 'tiny-ts': 'an-older-hash' },
         cases: [
-            { name: 'right', fixture: 'tiny-ts', run: async () => 1, expected: () => 1 },
-            { name: 'wrong', fixture: 'tiny-ts', run: async () => 1, expected: () => 2 },
+            { name: 'right', fixture: 'tiny-ts', run: async () => 1, expected: is(1) },
+            { name: 'wrong', fixture: 'tiny-ts', run: async () => 1, expected: is(2) },
         ],
     };
     const right = await runBenchmarks(suite, { ...options, cases: ['right'] });
@@ -155,7 +161,7 @@ test('skips a case by family, os or platform, and still reports it', async () =>
         run: async ({ platform }) => {
             runsOn.push(platform.id);
         },
-        expected: () => undefined,
+        expected: () => {},
     });
     const suite: Suite = {
         ...smoke,
@@ -197,7 +203,7 @@ test('uses the runner for the platform family, and passes the result to expected
                     run: { unix: async () => 'unix', win32: async () => 'win32' },
                     expected: (ctx, result) => {
                         seen.push(result);
-                        return ctx.platform.family;
+                        assert.equal(result, ctx.platform.family);
                     },
                 },
             ],
@@ -218,7 +224,7 @@ test('a case without a baseline runs alone, and is skipped when only baselines r
                 name: 'alone',
                 fixture: 'tiny-ts',
                 run: async () => 1,
-                expected: () => 1,
+                expected: is(1),
             },
         ],
     };
