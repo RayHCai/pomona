@@ -128,9 +128,10 @@ update a suite's fixture hash without checking its `expected` answers.
 - The release version is set only in `[workspace.package]` in `Cargo.toml`.
   Bumping it also changes `Cargo.lock`; commit that too, because CI builds with
   `--locked`.
-- The platform list in `packages/pomona-release/src/platform.ts` and the matrix
-  in `.github/workflows/build.yml` change together, along with the platforms
-  named in `README.md` and `packages/pomona-release/npm/pomona/README.md`.
+- The platform list in `packages/pomona-utils/src/platform.ts`, the Rust targets
+  in `packages/pomona-release/src/platform.ts` and the matrix in
+  `.github/workflows/build.yml` change together, along with the platforms named
+  in `README.md` and `packages/pomona-release/npm/pomona/README.md`.
 - Keep workflow permissions minimal: `contents: read` by default.
   `id-token: write` goes only on the publish job, for trusted publishing, and
   the Claude workflow, whose action needs it to get its GitHub token. Don't add
