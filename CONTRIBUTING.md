@@ -13,7 +13,8 @@
 | `src/pomona_bench` | `cargo bench` benchmarks (empty) |
 | `packages/pomona-release` | Builds and publishes the npm packages |
 | `packages/pomona-benchmarks` | `just bench` suites, runner and recordings |
-| `packages/pomona-utils` | Helpers shared by the TypeScript packages |
+| `packages/pomona-testing` | Fixtures, workspaces and measurement shared by benchmarks and evals |
+| `packages/pomona-utils` | Helpers shared by the TypeScript packages, and the list of supported platforms |
 
 ## Development
 

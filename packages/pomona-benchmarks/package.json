@@ -8,6 +8,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
+    "pomona-testing": "*",
     "pomona-utils": "*"
   }
 }

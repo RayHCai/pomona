@@ -9,6 +9,7 @@
       "!**/dist",
       "!**/results",
       "!**/package-lock.json",
+      "!!**/pomona-testing/fixtures",
       "!!**/.claude/worktrees"
     ]
   },

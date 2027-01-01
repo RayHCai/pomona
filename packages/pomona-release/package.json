@@ -8,6 +8,9 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc"
   },
+  "dependencies": {
+    "pomona-utils": "*"
+  },
   "devDependencies": {
     "esbuild": "0.28.2"
   }

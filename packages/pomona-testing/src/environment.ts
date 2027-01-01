@@ -2,28 +2,28 @@
 // are only comparable within the same environment.
 
 import { spawnSync } from 'node:child_process';
-import { arch, cpus, platform, release, totalmem, version } from 'node:os';
+import { cpus, release, totalmem, version } from 'node:os';
+import { currentPlatform, type Os, type PlatformId } from 'pomona-utils/platform';
 
 export interface Environment {
-    os: { platform: string; release: string; version: string };
-    arch: string;
+    platform: PlatformId;
+    os: { release: string; version: string };
     cpu: { model: string; cores: number };
     memoryBytes: number;
     node: string;
-    git: string | null;
+    /** The Pomona commit measured, and whether there were uncommitted changes on top. */
     pomona: { commit: string | null; dirty: boolean | null };
 }
 
-export function captureEnvironment(): Environment {
+export function captureEnvironment(platform = currentPlatform()): Environment {
     const cpuList = cpus();
     const status = run('git', ['status', '--porcelain']);
     return {
-        os: { platform: platform(), release: release(), version: osVersion() },
-        arch: arch(),
+        platform: platform.id,
+        os: { release: release(), version: osVersions[platform.os]() },
         cpu: { model: cpuList[0]?.model.trim() ?? 'unknown', cores: cpuList.length },
         memoryBytes: totalmem(),
         node: process.version,
-        git: run('git', ['--version'])?.replace(/^git version /, '') ?? null,
         pomona: {
             commit: run('git', ['rev-parse', 'HEAD']),
             dirty: status === null ? null : status !== '',
@@ -31,16 +31,19 @@ export function captureEnvironment(): Environment {
     };
 }
 
-function osVersion(): string {
-    if (process.platform === 'darwin') {
+const osVersions: Record<Os, () => string> = {
+    // os.version() is the Darwin kernel's build string.
+    darwin: () => {
         const product = run('sw_vers', ['-productVersion']);
-        if (product) return `macOS ${product}`;
-    }
-    return version();
-}
+        return product ? `macOS ${product}` : version();
+    },
+    linux: version,
+    win32: version,
+};
 
 /** Trimmed stdout, or null if the command is missing or fails. */
 function run(command: string, args: string[]): string | null {
-    const result = spawnSync(command, args, { encoding: 'utf8' });
+    // From this package, so git finds the Pomona repo wherever the caller was started.
+    const result = spawnSync(command, args, { cwd: import.meta.dirname, encoding: 'utf8' });
     return result.status === 0 ? result.stdout.trim() : null;
 }

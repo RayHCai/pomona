@@ -19,9 +19,3 @@ export function summarize(values: readonly number[]): Summary | null {
         min: at(0),
     };
 }
-
-/** Suite backend over baseline, by median. Null when either is missing or the baseline is 0. */
-export function ratio(suite: Summary | null, baseline: Summary | null): number | null {
-    if (!suite || !baseline || baseline.median === 0) return null;
-    return suite.median / baseline.median;
-}

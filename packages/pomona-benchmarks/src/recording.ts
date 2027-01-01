@@ -1,12 +1,13 @@
 // A recording keeps every raw sample, so stats can be recomputed and runs compared
-// across commits. Recordings are gitignored.
+// over time. They are not committed.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Environment } from './environment.ts';
-import type { Params } from './types.ts';
+import type { Environment } from 'pomona-testing/environment';
+import type { Measurement } from 'pomona-testing/measure/meter';
+import type { Params, Side } from './types.ts';
 
-export const RECORDING_SCHEMA = 1;
+export const RECORDING_SCHEMA = 3;
 
 export interface Recording {
     schema: typeof RECORDING_SCHEMA;
@@ -16,8 +17,8 @@ export interface Recording {
     options: {
         iterations: number;
         warmup: number;
-        /** Backend names, suite backend first. */
-        backends: string[];
+        /** The sides asked for, `run` first. A case without a baseline has only `run` samples. */
+        sides: Side[];
     };
     environment: Environment;
     fixtures: { id: string; hash: string }[];
@@ -31,19 +32,18 @@ export interface CaseRecord {
     /** Set when the case is a replayed trace. */
     trace?: string;
     samples: Sample[];
+    /** Why the case didn't run. Set only when it was skipped. */
+    skipped?: string;
+    /** Set when the fixture's hash isn't the one the suite's answers were checked against. */
+    stale?: { expected: string; actual: string };
     /** Set when a step failed; the case stopped there. */
     error?: string;
 }
 
-export interface Sample {
-    backend: string;
+export interface Sample extends Measurement {
+    side: Side;
     iteration: number;
     warmup: boolean;
-    wallMs: number;
-    /** Named parts of wallMs. `exec:<cmd>` is time spent in that program. */
-    phases: Record<string, number>;
-    /** Processes started through exec(). */
-    processes: number;
 }
 
 /** Write `<dir>/<suite>/<stamp>.json` and return its path. */

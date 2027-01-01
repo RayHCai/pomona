@@ -75,6 +75,12 @@ that for x64 macOS.
   don't hardcode `/tmp`, and don't run shell builtins such as `echo`, which
   aren't programs on Windows.
 
+## Fixtures
+
+If you change anything in `packages/pomona-testing/fixtures/`, follow
+[Changing a fixture](packages/pomona-testing/README.md#changing-a-fixture). Never
+update a suite's fixture hash without checking its `expected` answers.
+
 ## Dependencies and versions
 
 - Add a dependency only when the standard library and the existing

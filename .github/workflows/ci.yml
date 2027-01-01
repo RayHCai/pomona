@@ -23,6 +23,24 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  # Benchmarks and their helpers branch by OS, so run them on each one.
+  benchmarks:
+    name: benchmarks (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test -w pomona-utils -w pomona-testing -w pomona-benchmarks
+      - run: npm run bench -- smoke --iterations 1 --fail-on-stale
+
   build:
     needs: check
     uses: ./.github/workflows/build.yml

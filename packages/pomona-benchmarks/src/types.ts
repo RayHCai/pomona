@@ -1,35 +1,18 @@
-import type { Trace } from './shared/trace.ts';
-
-/** A generated fixture repo, as one backend sees it. */
-export interface Fixture {
-    /** Id from the fixture registry, e.g. `tiny`. */
-    id: string;
-    /** sha256 over every file's path and bytes. Same spec, same hash. */
-    hash: string;
-    /**
-     * This backend's own copy. The runner restores it from a snapshot before every
-     * sample, so a case may change it freely.
-     */
-    dir: string;
-    /** Every file, relative to `dir`, `/`-separated and sorted. */
-    files: readonly string[];
-}
-
-/** What the runner needs from any backend. Each suite extends it with its own operations. */
-export interface BaseBackend {
-    readonly name: string;
-    /**
-     * Untimed setup, once per case. Whatever init leaves in `fixture.dir` becomes the
-     * snapshot every sample starts from.
-     */
-    init(fixture: Fixture): Promise<void>;
-    /** Remove everything init made outside `fixture.dir`. The runner deletes `fixture.dir` itself. */
-    cleanup(): Promise<void>;
-}
+import type { Fixture } from 'pomona-testing/fixtures';
+import type { Trace } from 'pomona-testing/trace';
+import type { Family, Platform, PlatformKey } from 'pomona-utils/platform';
 
 export type Params = Readonly<Record<string, number>>;
 
+/** The two things a case can time: what it's about, and what that is compared against. */
+export type Side = 'run' | 'baseline';
+
 export interface CaseContext {
+    platform: Platform;
+    /**
+     * This side's own copy. The runner restores it before every sample, so a case may
+     * change it freely.
+     */
     fixture: Fixture;
     params: Params;
     /** 0-based. Warmup samples count separately from timed ones. */
@@ -37,29 +20,47 @@ export interface CaseContext {
     warmup: boolean;
 }
 
-/**
- * One benchmark, written once against its suite's backend type so the baseline runs
- * the exact same workload.
- */
-export interface BenchmarkCase<B extends BaseBackend = BaseBackend, T = unknown> {
+export type Run = (ctx: CaseContext) => Promise<unknown>;
+
+/** One function for every platform, or one per family where the commands differ. */
+export type PlatformRun = Run | Readonly<Record<Family, Run>>;
+
+export interface BenchmarkCase {
     name: string;
-    /** Fixture id. */
+    /** Fixture id: a folder in pomona-testing's `fixtures/`. */
     fixture: string;
     params?: Params;
-    /** The timed part. Its result goes to `verify`. */
-    run(b: B, ctx: CaseContext): Promise<T>;
-    /** Untimed. Throw if the result is wrong, so a fast but wrong backend can't win. */
-    verify?(b: B, ctx: CaseContext, result: T): Promise<void>;
+    /**
+     * Where this case doesn't run, and why: `{ win32: 'needs copy-on-write clones' }`.
+     * A key is a family, an OS or one platform. Reports still list the case, as skipped.
+     */
+    skip?: Partial<Record<PlatformKey, string>>;
+    /** The timed part. */
+    run: PlatformRun;
+    /** What `run` is compared against, timed the same way. Must give the same result. */
+    baseline?: PlatformRun;
+    /**
+     * Returns the right answer, which the runner compares with `result` after every sample
+     * of either side. Can also check side effects, such as edited files, and throw if
+     * they're wrong. Untimed, and may be async.
+     */
+    expected(ctx: CaseContext, result: unknown): unknown;
 }
 
-export interface Suite<B extends BaseBackend = BaseBackend> {
+/** A replayed trace. It has no known answer, so nothing checks its result. */
+export type TraceCase = Omit<BenchmarkCase, 'expected'>;
+
+export interface Suite {
     /** Used on the command line: `just bench <name>`. */
     name: string;
     description: string;
-    cases: readonly BenchmarkCase<B>[];
-    /** Factories, so every case starts from a fresh instance. */
-    backend: () => B;
-    baseline: () => B;
+    /**
+     * Every fixture the cases use, by id, with the hash their `expected` answers were checked
+     * against. If a fixture's hash differs, its cases still run but are reported as stale.
+     * `just fixture-hash` prints the current hashes.
+     */
+    fixtures: Readonly<Record<string, string>>;
+    cases: readonly BenchmarkCase[];
     /** Turn a recorded trace into a case. Suites without it can't replay traces. */
-    fromTrace?(trace: Trace): BenchmarkCase<B>;
+    fromTrace?(trace: Trace): TraceCase;
 }

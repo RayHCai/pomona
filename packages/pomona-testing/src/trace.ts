@@ -1,4 +1,4 @@
-// Recorded tool calls, which benchmarks can replay as a case.
+// Recorded tool calls, such as an agent's during an eval. Benchmarks can replay them.
 //
 // A trace is JSONL, one tool call per line:
 //   {"ts":"2026-12-20T10:00:00.000Z","tool":"ls","args":{"path":"src"},"exit":0}

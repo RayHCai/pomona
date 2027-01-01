@@ -41,5 +41,10 @@ typecheck:
 bench *args:
     @node packages/pomona-benchmarks/src/cli.ts "$@"
 
+# Print every fixture's hash, or one's, to copy into a suite's `fixtures`
+[positional-arguments]
+fixture-hash *args:
+    @node packages/pomona-testing/src/fixture-hash.ts "$@"
+
 # Everything CI's check job runs
 ci: lint typecheck test

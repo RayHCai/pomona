@@ -2,11 +2,12 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { errorMessage } from 'pomona-utils/error';
 import { streamSink } from 'pomona-utils/log';
+import { currentPlatform } from 'pomona-utils/platform';
 import { loadRecording } from './recording.ts';
 import { suites } from './registry.ts';
 import { renderReport } from './report.ts';
-import { type BackendSelection, type RunOptions, runBenchmarks } from './runner.ts';
-import type { Suite } from './types.ts';
+import { type RunOptions, type RunResult, runBenchmarks, skipReason } from './runner.ts';
+import type { BenchmarkCase, Side, Suite } from './types.ts';
 
 const usage = `Usage:
   just bench [options]               run every suite
@@ -15,12 +16,13 @@ const usage = `Usage:
   just bench --list                  list suites and their cases
 
 Options:
-  --no-baseline        run only the suite's backend; not with --baseline-only
-  --baseline-only      run only the baseline; not with --no-baseline
+  --no-baseline        time only each case's run; not with --baseline-only
+  --baseline-only      time only each case's baseline; not with --no-baseline
   --trace <path>       replay a recorded trace (JSONL) as the only case; needs a suite, not with --case
-  --case <name>        run only this case; repeat for more; needs a suite, not with --trace
-  --iterations <n>     timed samples per backend and case (default 10)
-  --warmup <n>         untimed samples per backend first (default 1)
+  --case <names>       run only these cases, comma-separated; needs a suite, not with --trace
+  --iterations <n>     timed samples per side (run, baseline) and case (default 10)
+  --warmup <n>         untimed samples per side first (default 1)
+  --fail-on-stale      exit 1 if a fixture changed since a suite's answers were checked
   --out <dir>          where recordings and logs go (default: packages/pomona-benchmarks/results)
   --quiet              only print the table
   -h, --help           show this help
@@ -40,6 +42,7 @@ async function main(argv: string[]): Promise<number> {
             iterations: { type: 'string', default: '10' },
             warmup: { type: 'string', default: '1' },
             out: { type: 'string', default: defaultOut },
+            'fail-on-stale': { type: 'boolean', default: false },
             list: { type: 'boolean', default: false },
             quiet: { type: 'boolean', default: false },
             help: { type: 'boolean', short: 'h', default: false },
@@ -71,21 +74,23 @@ async function main(argv: string[]): Promise<number> {
         return fail('--no-baseline and --baseline-only cannot be used together');
     }
     if (values.trace && values.case) return fail('--trace and --case cannot be used together');
+    const cases = values.case?.flatMap((list) => list.split(',').map((name) => name.trim()));
+    if (cases?.includes('')) return fail('--case takes a comma-separated list of case names');
     const iterations = count(values.iterations, '--iterations', 1);
     const warmup = count(values.warmup, '--warmup', 0);
     if (iterations === null || warmup === null) return 2;
 
-    const backends: BackendSelection = values['no-baseline']
-        ? 'suite'
+    const sides: Side[] = values['no-baseline']
+        ? ['run']
         : values['baseline-only']
-          ? 'baseline'
-          : 'both';
+          ? ['baseline']
+          : ['run', 'baseline'];
 
     const options: RunOptions = {
-        backends,
+        sides,
         iterations,
         warmup,
-        ...(values.case ? { cases: values.case } : {}),
+        ...(cases ? { cases } : {}),
         ...(values.trace ? { trace: values.trace } : {}),
         outDir: values.out,
         logSinks: values.quiet ? [] : [streamSink(process.stderr)],
@@ -94,7 +99,8 @@ async function main(argv: string[]): Promise<number> {
     let ok = true;
     for (const selected of suite ? [suite] : suites.values()) {
         try {
-            if (!(await runSuite(selected, options, values.quiet))) ok = false;
+            const result = await runSuite(selected, options, values.quiet);
+            if (!result.ok || (result.stale && values['fail-on-stale'])) ok = false;
         } catch (error) {
             ok = false;
             process.stderr.write(`bench: ${selected.name}: ${errorMessage(error)}\n`);
@@ -103,19 +109,22 @@ async function main(argv: string[]): Promise<number> {
     return ok ? 0 : 1;
 }
 
-async function runSuite(suite: Suite, options: RunOptions, quiet: boolean): Promise<boolean> {
+async function runSuite(suite: Suite, options: RunOptions, quiet: boolean): Promise<RunResult> {
     const result = await runBenchmarks(suite, options);
     process.stdout.write(`\n${renderReport(result.recording)}\n`);
     if (!quiet)
         process.stderr.write(`\nrecording: ${result.recordingPath}\nlog: ${result.logPath}\n`);
-    return result.ok;
+    return result;
 }
 
 function listSuites(): string {
+    const platform = currentPlatform();
+    const label = (c: BenchmarkCase) =>
+        skipReason(c, platform) === undefined ? c.name : `${c.name} (skipped on ${platform.id})`;
     const lines = ['Suites:'];
     for (const suite of suites.values()) {
         lines.push(`  ${suite.name}  ${suite.description}`);
-        lines.push(`    cases: ${suite.cases.map((c) => c.name).join(', ')}`);
+        lines.push(`    cases: ${suite.cases.map(label).join(', ')}`);
         if (suite.fromTrace) lines.push('    replays traces');
     }
     lines.push('', 'Run `just bench --help` for options.', '');

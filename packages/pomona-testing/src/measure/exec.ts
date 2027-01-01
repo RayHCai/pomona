@@ -1,10 +1,10 @@
-// Run an external command inside a sample. Every process a backend starts should go
-// through here, so its time is recorded as a phase of the sample.
+// Run an external command inside a sample. Every process a sample starts should go
+// through here, so its time is recorded as a phase.
 
 import { spawn } from 'node:child_process';
 import { basename } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { currentMeter } from './meter.ts';
+import { recordPhase, recordProcess } from './meter.ts';
 
 export interface ExecOptions {
     cwd?: string;
@@ -25,11 +25,11 @@ export async function exec(
     args: readonly string[],
     options: ExecOptions = {},
 ): Promise<ExecResult> {
-    const meter = currentMeter();
     const start = performance.now();
     const result = await spawnCollect(command, [...args], options);
-    meter?.addPhase(`exec:${basename(command)}`, performance.now() - start);
-    meter?.addProcess();
+    // Without Windows' .exe, so a phase has the same name on every platform.
+    recordPhase(`exec:${basename(command).replace(/\.exe$/i, '')}`, performance.now() - start);
+    recordProcess();
 
     if (options.check !== false && result.code !== 0) {
         throw new Error(

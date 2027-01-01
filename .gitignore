@@ -7,3 +7,7 @@ dist/
 .claude/agent-memory-local/
 CLAUDE.local.md
 /packages/pomona-benchmarks/results/
+
+# Fixtures are committed whole, including folders that are ignored elsewhere.
+!/packages/pomona-testing/fixtures/**/node_modules/
+!/packages/pomona-testing/fixtures/**/dist/

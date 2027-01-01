@@ -21,3 +21,9 @@ log.error('case failed', { case: 'walk-tree' });
 There is one logger for development and production; only the configuration differs. For
 production, pass `formatJson` to a sink to get one JSON object per line:
 `streamSink(process.stderr, formatJson)`.
+
+## Platforms
+
+`pomona-utils/platform` lists every platform Pomona supports. `currentPlatform()` returns
+the one this process runs on, and throws on any other. Each has a `family`, `unix` or
+`win32`, for code that depends on system commands or path style.

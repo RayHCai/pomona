@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { formatTrace, parseTrace, readTrace } from '../src/shared/trace.ts';
+import { formatTrace, parseTrace, readTrace } from '../src/trace.ts';
 
 test('reads a JSONL trace and writes it back unchanged', () => {
-    const path = join(import.meta.dirname, 'data', 'smoke.trace.jsonl');
+    const path = join(import.meta.dirname, 'data', 'sample.trace.jsonl');
     const trace = readTrace(path);
     assert.equal(trace.events.length, 3);
     assert.deepEqual(trace.events[1], {
