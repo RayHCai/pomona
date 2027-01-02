@@ -1,0 +1,14 @@
+{
+  "name": "pomona-benchmarks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node src/cli.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "pomona-testing": "*",
+    "pomona-utils": "*"
+  }
+}

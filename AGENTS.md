@@ -75,6 +75,12 @@ that for x64 macOS.
   don't hardcode `/tmp`, and don't run shell builtins such as `echo`, which
   aren't programs on Windows.
 
+## Fixtures
+
+If you change anything in `packages/pomona-testing/fixtures/`, follow
+[Changing a fixture](packages/pomona-testing/README.md#changing-a-fixture). Never
+update a suite's fixture hash without checking its `expected` answers.
+
 ## Dependencies and versions
 
 - Add a dependency only when the standard library and the existing
@@ -122,9 +128,10 @@ that for x64 macOS.
 - The release version is set only in `[workspace.package]` in `Cargo.toml`.
   Bumping it also changes `Cargo.lock`; commit that too, because CI builds with
   `--locked`.
-- The platform list in `packages/pomona-release/src/platform.ts` and the matrix
-  in `.github/workflows/build.yml` change together, along with the platforms
-  named in `README.md` and `packages/pomona-release/npm/pomona/README.md`.
+- The platform list in `packages/pomona-utils/src/platform.ts`, the Rust targets
+  in `packages/pomona-release/src/platform.ts` and the matrix in
+  `.github/workflows/build.yml` change together, along with the platforms named
+  in `README.md` and `packages/pomona-release/npm/pomona/README.md`.
 - Keep workflow permissions minimal: `contents: read` by default.
   `id-token: write` goes only on the publish job, for trusted publishing, and
   the Claude workflow, whose action needs it to get its GitHub token. Don't add

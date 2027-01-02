@@ -38,6 +38,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      # Links pomona-utils, which upload-npm.ts needs. This job can publish, so it runs no
+      # install scripts.
+      - run: npm ci --ignore-scripts
+        working-directory: .
       - uses: actions/download-artifact@v8
         with:
           name: npm-packages

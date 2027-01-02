@@ -13,7 +13,9 @@
     "test": "cargo test --workspace && npm run build && npm run test --workspaces --if-present",
     "lint": "cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && biome ci .",
     "format": "cargo fmt && biome check --write .",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "bench": "node packages/pomona-benchmarks/src/cli.ts",
+    "fixture-hash": "node packages/pomona-testing/src/fixture-hash.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

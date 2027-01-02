@@ -1,0 +1,4 @@
+# LF everywhere, on Windows too: biome and CI expect it.
+* text=auto eol=lf
+# Fixtures keep their exact bytes, so their hashes match on every platform.
+/packages/pomona-testing/fixtures/** -text

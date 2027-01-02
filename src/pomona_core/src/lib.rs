@@ -1,1 +1,1 @@
-//! Pomona's data layer. Empty for now.
+//! Pomona's data layer. Currently empty.
