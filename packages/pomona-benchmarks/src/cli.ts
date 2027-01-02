@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { parseArgs, styleText } from 'node:util';
+import { runCli, UsageError } from 'pomona-utils/cli';
 import { errorMessage } from 'pomona-utils/error';
 import { streamSink } from 'pomona-utils/log';
 import { currentPlatform } from 'pomona-utils/platform';
@@ -32,9 +33,42 @@ const defaultOut = join(import.meta.dirname, '..', 'results');
 /** Color only when stdout supports it: not when piped, or when NO_COLOR is set. */
 const paint: Paint = (style, text) => styleText(style, text, { stream: process.stdout });
 
+/** The command comes first: anything else, flags included, belongs to `run`. */
 async function main(argv: string[]): Promise<number> {
+    const [command, ...args] = argv;
+    switch (command) {
+        case 'help':
+            process.stdout.write(usage);
+            return 0;
+        case 'report':
+            return report(args);
+        default:
+            return run(argv);
+    }
+}
+
+/** `bench report <recording>`: print the table for a saved recording. */
+function report(args: string[]): number {
     const { values, positionals } = parseArgs({
-        args: argv,
+        args,
+        allowPositionals: true,
+        options: { help: { type: 'boolean', short: 'h', default: false } },
+    });
+    if (values.help) {
+        process.stdout.write(usage);
+        return 0;
+    }
+    const [path, ...rest] = positionals;
+    if (path === undefined || rest.length > 0)
+        throw new UsageError('report takes one recording path');
+    process.stdout.write(`${renderReport(loadRecording(path), paint)}\n`);
+    return 0;
+}
+
+/** `bench [suite]`: run one suite, or every suite. Also handles `--list`. */
+async function run(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
         allowPositionals: true,
         options: {
             'no-baseline': { type: 'boolean', default: false },
@@ -50,8 +84,7 @@ async function main(argv: string[]): Promise<number> {
         },
     });
 
-    const [command, ...rest] = positionals;
-    if (values.help || command === 'help') {
+    if (values.help) {
         process.stdout.write(usage);
         return 0;
     }
@@ -59,26 +92,23 @@ async function main(argv: string[]): Promise<number> {
         process.stdout.write(listSuites());
         return 0;
     }
-    if (command === 'report') {
-        if (rest.length !== 1) return fail('report takes one recording path');
-        process.stdout.write(`${renderReport(loadRecording(rest[0] as string), paint)}\n`);
-        return 0;
-    }
-    if (rest.length > 0) return fail(`unexpected argument: ${rest.join(' ')}`);
 
-    const suite = command === undefined ? undefined : suites.get(command);
-    if (command !== undefined && !suite) {
-        return fail(`unknown suite "${command}"\n\n${listSuites()}`);
+    const [name, ...rest] = positionals;
+    if (rest.length > 0) throw new UsageError(`unexpected argument: ${rest.join(' ')}`);
+
+    const suite = name === undefined ? undefined : suites.find((known) => known.name === name);
+    if (name !== undefined && !suite) {
+        throw new UsageError(`unknown suite "${name}"\n\n${listSuites()}`);
     }
-    if (!suite && values.case) return fail('--case needs a suite');
+    if (!suite && values.case) throw new UsageError('--case needs a suite');
     if (values['no-baseline'] && values['baseline-only']) {
-        return fail('--no-baseline and --baseline-only cannot be used together');
+        throw new UsageError('--no-baseline and --baseline-only cannot be used together');
     }
     const cases = values.case?.flatMap((list) => list.split(',').map((name) => name.trim()));
-    if (cases?.includes('')) return fail('--case takes a comma-separated list of case names');
+    if (cases?.includes(''))
+        throw new UsageError('--case takes a comma-separated list of case names');
     const iterations = count(values.iterations, '--iterations', 1);
     const warmup = count(values.warmup, '--warmup', 0);
-    if (iterations === null || warmup === null) return 2;
 
     const sides: Side[] = values['no-baseline']
         ? ['run']
@@ -96,7 +126,7 @@ async function main(argv: string[]): Promise<number> {
     };
 
     let ok = true;
-    for (const selected of suite ? [suite] : suites.values()) {
+    for (const selected of suite ? [suite] : suites) {
         try {
             const result = await runSuite(selected, options, values.quiet);
             if (!result.ok || (result.stale && values['fail-on-stale'])) ok = false;
@@ -121,7 +151,7 @@ function listSuites(): string {
     const label = (c: BenchmarkCase) =>
         skipReason(c, platform) === undefined ? c.name : `${c.name} (skipped on ${platform.id})`;
     const lines = ['Suites:'];
-    for (const suite of suites.values()) {
+    for (const suite of suites) {
         lines.push(`  ${suite.name}  ${suite.description}`);
         lines.push(`    cases: ${suite.cases.map(label).join(', ')}`);
     }
@@ -129,23 +159,12 @@ function listSuites(): string {
     return lines.join('\n');
 }
 
-function count(value: string, flag: string, min: number): number | null {
+function count(value: string, flag: string, min: number): number {
     const n = Number(value);
     if (!Number.isInteger(n) || n < min) {
-        fail(`${flag} must be a whole number of at least ${min}`);
-        return null;
+        throw new UsageError(`${flag} must be a whole number of at least ${min}`);
     }
     return n;
 }
 
-function fail(message: string): number {
-    process.stderr.write(`bench: ${message}\n`);
-    return 2;
-}
-
-try {
-    process.exitCode = await main(process.argv.slice(2));
-} catch (error) {
-    process.stderr.write(`bench: ${errorMessage(error)}\n`);
-    process.exitCode = 1;
-}
+await runCli('bench', main);
