@@ -36,6 +36,8 @@ export interface CaseRecord {
     stale?: { expected: string; actual: string };
     /** Set when a step failed; the case stopped there. */
     error?: string;
+    /** Set when the case's workspace couldn't be deleted. Its samples are still good. */
+    cleanupError?: string;
 }
 
 export interface Sample extends Measurement {

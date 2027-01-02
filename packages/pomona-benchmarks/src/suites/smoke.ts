@@ -32,6 +32,7 @@ const CASES: BenchmarkCase[] = [
     {
         name: 'list-each-dir',
         fixture: 'tiny-ts',
+        // Passes over the directories in one sample, not the number of samples.
         params: { repeat: 3 },
         run: {
             unix: (ctx) => listEachDir(ctx, (path) => new SystemDriver(ctx.fixture.dir).ls(path)),

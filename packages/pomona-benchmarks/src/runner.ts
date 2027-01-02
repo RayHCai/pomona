@@ -13,7 +13,7 @@
 // The sides run one after the other, never in parallel, since parallel runs compete for
 // CPU, disk and cache. After warmup, the order alternates each iteration.
 
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { captureEnvironment } from 'pomona-testing/environment';
 import { type Fixture, loadFixture } from 'pomona-testing/fixtures';
@@ -58,6 +58,8 @@ export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<
     const fixtures = new Map<string, Fixture>();
     for (const benchCase of cases) {
         const { fixture } = benchCase;
+        // Includes cases without the requested side, so a fixture the suite forgot to list is
+        // an error whichever sides run.
         if (skipReason(benchCase, platform) === undefined && !fixtures.has(fixture)) {
             if (suite.fixtures[fixture] === undefined) {
                 throw new Error(
@@ -69,9 +71,7 @@ export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<
     }
 
     const startedAt = new Date();
-    const stamp = startedAt.toISOString().replace(/[-:]/g, '').replace(/\..+/, '');
-    mkdirSync(join(options.outDir, suite.name), { recursive: true });
-    const logPath = join(options.outDir, suite.name, `${stamp}.log`);
+    const { stamp, logPath } = createLog(join(options.outDir, suite.name), startedAt);
     const log = createLogger({ sinks: [fileSink(logPath), ...(options.logSinks ?? [])] });
 
     let ok = true;
@@ -117,7 +117,8 @@ export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<
                 workspace.remove();
             } catch (error) {
                 ok = false;
-                log.error(errorMessage(error));
+                record.cleanupError = errorMessage(error);
+                log.error(`case ${benchCase.name} cleanup failed: ${record.cleanupError}`);
             }
         }
     }
@@ -140,6 +141,25 @@ export async function runBenchmarks(suite: Suite, options: RunOptions): Promise<
     log.info(`recording: ${recordingPath}`);
     const stale = records.some((record) => record.stale !== undefined);
     return { recording, recordingPath, logPath, ok, stale };
+}
+
+/**
+ * Create this run's empty log in `dir`. Its name, `stamp`, is also the recording's. Runs that
+ * start in the same second get different ones, because only one can create each file.
+ */
+function createLog(dir: string, startedAt: Date): { stamp: string; logPath: string } {
+    mkdirSync(dir, { recursive: true });
+    const second = startedAt.toISOString().replace(/[-:]/g, '').replace(/\..+/, '');
+    for (let n = 1; ; n++) {
+        const stamp = n === 1 ? second : `${second}-${n}`;
+        const logPath = join(dir, `${stamp}.log`);
+        try {
+            writeFileSync(logPath, '', { flag: 'wx' });
+            return { stamp, logPath };
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        }
+    }
 }
 
 /** Why a case doesn't run on `platform`, or undefined if it does. */

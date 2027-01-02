@@ -1,17 +1,27 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { Workspace } from 'pomona-testing/workspace';
 import { currentPlatform, platforms } from 'pomona-utils/platform';
 import { loadRecording } from '../src/recording.ts';
 import { renderReport } from '../src/report.ts';
-import { type RunOptions, runBenchmarks } from '../src/runner.ts';
+import { type RunOptions, runBenchmarks, skipReason } from '../src/runner.ts';
 import { smoke } from '../src/suites/smoke.ts';
 import type { BenchmarkCase, Suite } from '../src/types.ts';
 
-const out = mkdtempSync(join(tmpdir(), 'pomona-bench-test-'));
-after(() => rmSync(out, { recursive: true, force: true }));
+const temporary = mkdtempSync(join(tmpdir(), 'pomona-runner-test-'));
+after(() => rmSync(temporary, { recursive: true, force: true }));
+const out = join(temporary, 'results');
+
+// Other test files run at the same time and make workspaces too, so give this one a
+// temporary directory of its own to look for leftovers in. Windows reads TEMP.
+const scratch = join(temporary, 'scratch');
+mkdirSync(scratch);
+process.env.TMPDIR = scratch;
+process.env.TEMP = scratch;
+assert.equal(tmpdir(), scratch);
 
 const options: RunOptions = {
     sides: ['run', 'baseline'],
@@ -26,17 +36,14 @@ const is =
     (_ctx, result) =>
         assert.equal(result, answer);
 
-function scratchDirs(): string[] {
-    return readdirSync(tmpdir()).filter(
-        (name) => name.startsWith('pomona-bench-') && join(tmpdir(), name) !== out,
-    );
+function assertCleanedUp(): void {
+    assert.deepEqual(readdirSync(scratch), [], 'cleanup left a scratch directory behind');
 }
 
 test('runs both sides of every smoke case and records every sample', async () => {
-    const before = scratchDirs();
     const result = await runBenchmarks(smoke, options);
     assert.equal(result.ok, true);
-    assert.deepEqual(scratchDirs(), before, 'cleanup left a scratch directory behind');
+    assertCleanedUp();
 
     const recording = loadRecording(result.recordingPath);
     assert.deepEqual(recording.options.sides, ['run', 'baseline']);
@@ -89,7 +96,6 @@ test('--no-baseline and --baseline-only run one side', async () => {
 });
 
 test('a wrong result marks the case, keeps going, and still cleans up', async () => {
-    const before = scratchDirs();
     const broken: Suite = {
         ...smoke,
         name: 'broken',
@@ -116,11 +122,60 @@ test('a wrong result marks the case, keeps going, and still cleans up', async ()
     assert.match(result.recording.cases[0]?.error ?? '', /run: wrong result/);
     assert.match(result.recording.cases[1]?.error ?? '', /run: file not edited/);
     assert.equal(result.recording.cases[2]?.error, undefined);
-    assert.deepEqual(scratchDirs(), before);
+    assertCleanedUp();
     const report = renderReport(result.recording);
     assert.match(report, /FAIL {2}always-wrong\n {2}error: run: wrong result/);
     assert.match(report, /PASS {2}list-root/);
     assert.match(report, /1 passed, 2 failed$/);
+});
+
+test('runs that start at the same time keep separate recordings and logs', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2020, 0, 2) });
+    const only = { ...options, cases: ['list-root'] };
+    const first = await runBenchmarks(smoke, { ...only, sides: ['run'] });
+    const second = await runBenchmarks(smoke, { ...only, sides: ['baseline'] });
+    assert.notEqual(first.recordingPath, second.recordingPath);
+    assert.notEqual(first.logPath, second.logPath);
+    assert.deepEqual(loadRecording(first.recordingPath).options.sides, ['run']);
+    assert.deepEqual(loadRecording(second.recordingPath).options.sides, ['baseline']);
+});
+
+test('a failed cleanup fails the case, and the saved report says why', async (t) => {
+    const remove = Workspace.prototype.remove;
+    t.mock.method(Workspace.prototype, 'remove', function (this: Workspace) {
+        remove.call(this);
+        throw new Error('a file is still open');
+    });
+    const result = await runBenchmarks(smoke, { ...options, cases: ['list-root'] });
+    assert.equal(result.ok, false);
+    const report = renderReport(loadRecording(result.recordingPath));
+    assert.match(report, /^FAIL {2}list-root\n {2}cleanup: a file is still open$/m);
+    assert.match(report, /0 passed, 1 failed$/);
+});
+
+test('a case that fails partway shows its timings but no ratio', async () => {
+    const suite: Suite = {
+        ...smoke,
+        name: 'partway',
+        cases: [
+            {
+                name: 'fails-later',
+                fixture: 'tiny-ts',
+                run: async ({ iteration }) => iteration,
+                baseline: async () => 0,
+                expected: is(0),
+            },
+        ],
+    };
+    const { recording } = await runBenchmarks(suite, options);
+    const timed = recording.cases[0]?.samples.filter((s) => !s.warmup);
+    assert.deepEqual(
+        timed?.map((s) => s.side),
+        ['run', 'baseline', 'baseline'],
+    );
+    const report = renderReport(recording);
+    assert.match(report, /^ +wall .* ms +-$/m);
+    assert.doesNotMatch(report, /ratio is/);
 });
 
 test('a changed fixture makes a case stale, but a wrong result still fails', async () => {
@@ -191,6 +246,18 @@ test('skips a case by family, os or platform, and still reports it', async () =>
     assert.match(report, /^SKIP {2}no-windows \(win32-x64: no copy-on-write clones\)$/m);
     assert.match(report, /PASS {2}everywhere/);
     assert.match(report, /1 passed, 0 failed, 2 skipped$/);
+});
+
+test('the most specific skip reason wins', () => {
+    const platform = platforms.find(({ id }) => id === 'linux-x64');
+    assert.ok(platform);
+    const family = { unix: 'family' };
+    const os = { ...family, linux: 'os' };
+    const id = { ...os, 'linux-x64': 'id' };
+    assert.equal(skipReason({ skip: family }, platform), 'family');
+    assert.equal(skipReason({ skip: os }, platform), 'os');
+    assert.equal(skipReason({ skip: id }, platform), 'id');
+    assert.equal(skipReason({ skip: { win32: 'other' } }, platform), undefined);
 });
 
 test('uses the runner for the platform family, and passes the result to expected', async () => {

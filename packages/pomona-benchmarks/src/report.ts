@@ -44,6 +44,10 @@ export function renderReport(recording: Recording, paint: Paint = plain): string
         lines.push(`${statusLabel(statusOf(record), paint)} ${record.name}`);
         if (record.error !== undefined)
             lines.push(`  ${paint('red', 'error:')} ${record.error.replaceAll('\n', '\n  ')}`);
+        if (record.cleanupError !== undefined)
+            lines.push(
+                `  ${paint('red', 'cleanup:')} ${record.cleanupError.replaceAll('\n', '\n  ')}`,
+            );
         if (record.stale)
             lines.push(
                 `  ${paint('yellow', 'stale:')} fixture ${record.fixture} changed (${shortHash(record.stale.expected)} to ` +
@@ -75,7 +79,11 @@ export function renderReport(recording: Recording, paint: Paint = plain): string
                 ),
             ];
             if (sides.length > 1) {
-                const r = ratio(summaries[0] ?? null, summaries[1] ?? null);
+                // A failed case stopped early, so its sides can have different sample counts.
+                const r =
+                    record.error === undefined
+                        ? ratio(summaries[0] ?? null, summaries[1] ?? null)
+                        : null;
                 if (r !== null) compared = true;
                 row.push(r === null ? '-' : `${r.toFixed(2)}x`);
             }
@@ -120,10 +128,10 @@ function tally(n: number, label: string, style: Style, paint: Paint): string {
     return n > 0 ? paint(style, text) : text;
 }
 
-/** A wrong answer is FAIL even when the fixture is stale too. */
+/** A wrong answer or a failed cleanup is FAIL even when the fixture is stale too. */
 function statusOf(record: CaseRecord): Status {
     if (record.skipped !== undefined) return 'SKIP';
-    if (record.error !== undefined) return 'FAIL';
+    if (record.error !== undefined || record.cleanupError !== undefined) return 'FAIL';
     return record.stale ? 'STALE' : 'PASS';
 }
 

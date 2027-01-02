@@ -46,7 +46,7 @@ checked against. When a fixture has changed since, its cases still run:
 
 - `STALE`: the answers still match, but nobody has checked them against the new files. Exits
   0, or 1 with `--fail-on-stale`.
-- `FAIL`: an answer is wrong. Always exits 1.
+- `FAIL`: an answer is wrong, or the case's copies couldn't be deleted. Always exits 1.
 
 To clear it, follow
 [Changing a fixture](../pomona-testing/README.md#changing-a-fixture).
