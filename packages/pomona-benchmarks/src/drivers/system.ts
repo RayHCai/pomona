@@ -17,7 +17,7 @@ export class SystemDriver {
 
     /** Windows. Names directly inside `path`, one per line. */
     dir(path = '.'): Promise<string> {
-        return this.#stdout('cmd', ['/c', 'dir', '/b', '/a'], path);
+        return this.#cmd(['dir', '/b', '/a'], path);
     }
 
     /** Unix. Every file, one per line, as `./path`. */
@@ -27,11 +27,21 @@ export class SystemDriver {
 
     /** Windows. Every file, one per line, as an absolute path. */
     dirRecursive(): Promise<string> {
-        return this.#stdout('cmd', ['/c', 'dir', '/s', '/b', '/a-d']);
+        return this.#cmd(['dir', '/s', '/b', '/a-d']);
     }
 
-    async #stdout(command: string, args: string[], path = '.'): Promise<string> {
-        const { stdout } = await exec(command, args, { cwd: join(this.#dir, path) });
+    /** `/u` makes cmd's own commands print UTF-16, not the console's code page. */
+    #cmd(args: string[], path?: string): Promise<string> {
+        return this.#stdout('cmd', ['/u', '/c', ...args], path, 'utf16le');
+    }
+
+    async #stdout(
+        command: string,
+        args: string[],
+        path = '.',
+        encoding: BufferEncoding = 'utf8',
+    ): Promise<string> {
+        const { stdout } = await exec(command, args, { cwd: join(this.#dir, path), encoding });
         return stdout;
     }
 }
