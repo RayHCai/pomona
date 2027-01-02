@@ -3,11 +3,13 @@
 // they were written.
 
 import { spawnSync } from 'node:child_process';
-import { cpSync } from 'node:fs';
+import { cpSync, existsSync } from 'node:fs';
 import { currentPlatform, type Os } from 'pomona-utils/platform';
 
 /** Copy the directory `from` to `to`, which must not exist yet. */
 export function cloneTree(from: string, to: string, platform = currentPlatform()): void {
+    // cp would copy into an existing directory instead of failing.
+    if (existsSync(to)) throw new Error(`can't copy ${from}: ${to} already exists`);
     cloners[platform.os](from, to);
 }
 

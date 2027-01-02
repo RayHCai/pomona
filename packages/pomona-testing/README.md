@@ -59,6 +59,10 @@ A hash you didn't expect to change usually means a stray file in the fixture's f
 | `pomona-testing/measure/stats` | `summarize()`: median, p95 and min                     |
 | `pomona-testing/environment`   | `captureEnvironment()`: the machine a result is from   |
 
+`exec()` starts programs without a shell, so on Windows it can't run `.cmd` or `.bat` files,
+which is what `npm` and `npx` are there. Run the tool's JavaScript file with
+`process.execPath` instead.
+
 ## Platforms
 
 Export one function per job and keep platform differences inside its module. Callers never

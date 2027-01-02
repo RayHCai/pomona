@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     readlinkSync,
     rmSync,
@@ -48,3 +49,10 @@ for (const platform of new Set([currentPlatform(), windows])) {
         if (symlinks) assert.equal(readlinkSync(join(to, 'sub', 'link')), 'file.txt');
     });
 }
+
+test('refuses to copy onto something that exists', () => {
+    const to = join(temporary, 'existing');
+    mkdirSync(to);
+    assert.throws(() => cloneTree(from, to), /already exists/);
+    assert.deepEqual(readdirSync(to), []);
+});
